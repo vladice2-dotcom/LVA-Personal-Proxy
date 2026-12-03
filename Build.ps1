@@ -1,10 +1,20 @@
+param([string]$DependencyCache)
 $ErrorActionPreference='Stop'
 $out=Join-Path $PSScriptRoot 'dist'
 [void][IO.Directory]::CreateDirectory($out)
-$payload=Join-Path $out 'LVA-Personal-Proxy-Portable-x64.zip'
+$portable=Join-Path $out 'LVA-Personal-Proxy-Portable-x64.zip'
+$payload=Join-Path $out 'setup-payload.zip'
+$stage=Join-Path $out ('build-'+[guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($stage)
 $includes='INSTALL.ps1','UNINSTALL.ps1','README.md','README.ru.md','LICENSE','THIRD_PARTY_NOTICES.md','docs','scripts'
-$paths=foreach($item in $includes){ Join-Path $PSScriptRoot $item }
-Compress-Archive -LiteralPath $paths -DestinationPath $payload -Force
+try {
+foreach($item in $includes) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $item) -Destination (Join-Path $stage $item) -Recurse
+}
+& (Join-Path $PSScriptRoot 'Dependencies.ps1') -Destination $stage -Cache $DependencyCache
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.File]::Delete($payload)
+[IO.Compression.ZipFile]::CreateFromDirectory($stage,$payload,[IO.Compression.CompressionLevel]::Fastest,$false)
 
 Add-Type -AssemblyName System.Drawing
 $image=[Drawing.Bitmap]::new(32,32)
@@ -20,5 +30,13 @@ $csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $exe=Join-Path $out 'LVA-Personal-Proxy-Setup-x64.exe'
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$exe" "/win32icon:$bitmapPath" "/resource:$payload,Payload" /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'setup/Setup.cs')
 if($LASTEXITCODE){throw 'Setup build failed.'}
-$checksum = foreach($path in $exe,$payload) { '{0}  {1}' -f (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant(),[IO.Path]::GetFileName($path) }
+$portableExe=Join-Path $out 'LVA-Personal-Proxy-Portable-x64.exe'
+Copy-Item -LiteralPath $exe -Destination $portableExe -Force
+Compress-Archive -LiteralPath @($portableExe,(Join-Path $PSScriptRoot 'README.md'),(Join-Path $PSScriptRoot 'README.ru.md'),(Join-Path $PSScriptRoot 'LICENSE'),(Join-Path $PSScriptRoot 'THIRD_PARTY_NOTICES.md')) -DestinationPath $portable -Force
+[IO.File]::Delete($portableExe)
+$checksum = foreach($path in $exe,$portable) { '{0}  {1}' -f (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant(),[IO.Path]::GetFileName($path) }
 [IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS.txt'),[string[]]$checksum)
+} finally {
+    [IO.File]::Delete($payload)
+    if ((Get-Item -LiteralPath $stage).FullName -eq $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+}

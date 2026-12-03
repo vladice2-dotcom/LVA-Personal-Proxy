@@ -7,10 +7,20 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Test and compile
+      - name: Build and verify autonomous setup
         shell: powershell
         run: |
-          .\tests\verify.ps1
+          $ErrorActionPreference = 'Stop'
           .\Build.ps1
-          $setup = Start-Process -FilePath '.\dist\LVA-Personal-Proxy-Setup-x64.exe' -ArgumentList '--smoke' -PassThru -Wait
-          if ($setup.ExitCode) { throw 'Installer smoke failed.' }
+          .\tests\verify.ps1
+          $previous = Join-Path $env:RUNNER_TEMP 'LVA-0.1.0-beta-Portable.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/vladice2-dotcom/LVA-Personal-Proxy/releases/download/v0.1.0-beta/LVA-Personal-Proxy-Portable-x64.zip' -OutFile $previous
+          .\tests\standalone.ps1 -PreviousReleaseZip $previous
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: LVA-Personal-Proxy-Windows-x64
+          path: |
+            dist/LVA-Personal-Proxy-Setup-x64.exe
+            dist/LVA-Personal-Proxy-Portable-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error

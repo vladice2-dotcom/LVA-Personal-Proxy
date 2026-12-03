@@ -1,7 +1,8 @@
 ﻿[CmdletBinding()]
 param([Parameter(Mandatory)][string]$SourceExe, [Parameter(Mandatory)][string]$SourceConfig, [switch]$AdoptExisting)
 $ErrorActionPreference = 'Stop'
-$directory = Join-Path $env:LOCALAPPDATA 'LVA-Personal-Proxy'
+. (Join-Path $PSScriptRoot 'ProductPaths.ps1')
+$directory = $script:lvaHome
 $hash = '314EF85CEFF7A847C8C44D99CBFABFB906B1C00E227655AD38B1DBBB2AA563A3'
 $SourceExe = (Resolve-Path -LiteralPath $SourceExe).Path
 $SourceConfig = (Resolve-Path -LiteralPath $SourceConfig).Path

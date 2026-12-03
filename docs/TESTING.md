@@ -2,7 +2,7 @@
 
 | Surface | Evidence |
 |---|---|
-| Win10 x64 | Earlier Personal Proxy installation and transport were exercised. New product tests cover setup construction, configuration validation, malformed host key rejection and refusal to install when the local port is occupied |
+| Win10 x64 | Verified unpacked EXE payload, offline staged install and update, both WinForms launchers, tray smoke, WinHTTP PAC and bundled process diagnostics on build 19044 with Python, pip and Git absent from process PATH. Host Windows already had development tools installed |
 | Win11 x64 | Targeted, clean VM acceptance pending |
 | Codex Desktop | Earlier build served real replies. Product app-server and feature flag setup require a new check |
 | Claude Code | Earlier standalone and bundled VS Code CLI reached the loopback proxy with an isolated request. Desktop authorization and agents are pending |
@@ -10,4 +10,6 @@
 | Antigravity | Prior network reached sign-in. Account availability prevented a full check |
 | Karing and zapret | No driver added. Simultaneous operation with the new product is unverified |
 
-Pending on clean Windows and a disposable owner-approved VPS: actual first installation, same-version repair, update, connected uninstall, incorrect credentials, remote host-key mismatch, recovery on failure, server switching and full authenticated app flows. No production proxy should be used for destructive or region-sensitive acceptance.
+The migration test uses the published v0.1.0-beta ZIP and confirms the server/key config, route selection, installation marker and local log retain their original SHA-256. It stages both versions in a temporary directory, with no scheduled task or proxy registry changes.
+
+Pending on clean Windows 10/11 and a disposable owner-approved VPS: interactive installation from a downloaded EXE, logon autostart, live update, recovery, connected uninstall, wrong server key and authenticated app flows. No production proxy should be used for destructive or region-sensitive acceptance.

@@ -1,9 +1,10 @@
-﻿$script:ppRuntime = Join-Path $env:LOCALAPPDATA 'LVA-Personal-Proxy'
+﻿. (Join-Path $PSScriptRoot 'ProductPaths.ps1')
+$script:ppRuntime = $script:lvaHome
 $script:ppSwitch = Join-Path $script:ppRuntime 'switch.json'
 $script:ppRoutes = Join-Path $script:ppRuntime 'routes.json'
 $script:ppPacBase = 'http://127.0.0.1:29885/personal-proxy.pac'
 $script:ppInternet = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
-$script:ppPython = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
+$script:ppPython = $script:lvaPython
 
 function Get-ProxyRoutes {
     if (Test-Path -LiteralPath $script:ppRoutes) {

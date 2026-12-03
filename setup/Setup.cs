@@ -18,6 +18,10 @@ internal sealed class Setup : Form
     readonly Label[] labels = new Label[5];
     readonly Label subtitle = new Label();
     readonly Button install = new Button(), browse = new Button(), help = new Button();
+    readonly Button open = new Button();
+    readonly bool portable;
+    readonly bool updating;
+    readonly string runtimeDirectory;
     bool Russian { get { return language.SelectedIndex == 1; } }
     string T(string english, string russian) { return Russian ? russian : english; }
 
@@ -52,7 +56,12 @@ internal sealed class Setup : Form
 
     Setup()
     {
-        Text = "LVA Personal Proxy";
+        portable = Path.GetFileNameWithoutExtension(Application.ExecutablePath).EndsWith("-Portable-x64", StringComparison.OrdinalIgnoreCase);
+        runtimeDirectory = portable
+            ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "LVA-Data")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LVA-Personal-Proxy");
+        updating = File.Exists(Path.Combine(runtimeDirectory, "install.json"));
+        Text = portable ? "LVA Personal Proxy Portable" : "LVA Personal Proxy";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font = new Font("Segoe UI", 10);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -73,6 +82,7 @@ internal sealed class Setup : Form
             labels[i] = new Label();
             Place(labels[i], 25, 118 + i * 43, 216, 32);
             Place(fields[i], 246, 115 + i * 43, i == 4 ? 230 : 333, 30);
+            fields[i].Enabled = !updating;
         }
         port.Text = "22";
         Place(browse, 484, 286, 95, 29);
@@ -81,12 +91,27 @@ internal sealed class Setup : Form
         {
             profiles[i].Text = names[i];
             profiles[i].Checked = i < 2;
+            profiles[i].Enabled = !updating;
             Place(profiles[i], 25 + i * 143, 326, 140, 27);
         }
         Place(autostart, 25, 371, 550, 27);
         autostart.Checked = true;
+        autostart.Enabled = !portable && !updating;
+        browse.Enabled = !updating;
         Place(help, 25, 417, 195, 32);
         Place(install, 391, 413, 188, 36);
+        if (updating)
+        {
+            Place(open, 229, 417, 155, 32);
+            open.Click += delegate {
+                try
+                {
+                    StartShell(Path.Combine(runtimeDirectory, "scripts", "Personal-Proxy.ps1"), "-STA", "");
+                    Close();
+                }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, Text); }
+            };
+        }
         install.FlatStyle = FlatStyle.Flat;
         install.BackColor = Color.FromArgb(18, 74, 105);
         install.ForeColor = Color.White;
@@ -113,7 +138,9 @@ internal sealed class Setup : Form
 
     void Localize()
     {
-        subtitle.Text = T("Connect your SSH server and install the per-user tray.", "Подключите свой SSH-сервер и установите приложение для текущего пользователя.");
+        subtitle.Text = updating
+            ? T("Update the bundled runtime and keep the existing setup.", "Обновление компонентов с сохранением существующих настроек.")
+            : T("Connect your SSH server and install the per-user tray.", "Подключите свой SSH-сервер и установите приложение для текущего пользователя.");
         labels[0].Text = T("Server IPv4 or hostname", "IP или домен сервера");
         labels[1].Text = T("SSH port", "Порт SSH");
         labels[2].Text = T("SSH username", "Имя пользователя SSH");
@@ -122,7 +149,8 @@ internal sealed class Setup : Form
         autostart.Text = T("Start after Windows sign-in", "Запускать при входе в Windows");
         browse.Text = T("Browse", "Выбрать");
         help.Text = T("I need a server", "У меня ещё нет сервера");
-        install.Text = T("Verify and install", "Проверить и установить");
+        install.Text = updating ? T("Update", "Обновить") : T("Verify and install", "Проверить и установить");
+        open.Text = T("Open tray", "Открыть трей");
     }
 
     static string Quote(string value)
@@ -132,12 +160,25 @@ internal sealed class Setup : Form
         return "\"" + value + "\"";
     }
 
+    Process StartShell(string script, string options, string arguments, bool capture = false)
+    {
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+            "-NoProfile -ExecutionPolicy RemoteSigned " + options + " -File " + Quote(script) + " " + arguments);
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
+        start.RedirectStandardOutput = capture;
+        start.RedirectStandardError = capture;
+        start.EnvironmentVariables.Remove("LVA_PORTABLE_HOME");
+        if (portable) start.EnvironmentVariables["LVA_PORTABLE_HOME"] = runtimeDirectory;
+        return Process.Start(start);
+    }
+
     async void Install(object sender, EventArgs args)
     {
-        int sshPort;
+        int sshPort = 22;
         var pin = hostKey.Text.Trim().Split(new[] {' ', '\t'}, StringSplitOptions.RemoveEmptyEntries);
-        if (!int.TryParse(port.Text, out sshPort) || sshPort < 1 || sshPort > 65535 ||
-            pin.Length < 2 || pin[0] != "ssh-ed25519" || !File.Exists(identity.Text))
+        if (!updating && (!int.TryParse(port.Text, out sshPort) || sshPort < 1 || sshPort > 65535 ||
+            pin.Length < 2 || pin[0] != "ssh-ed25519" || !File.Exists(identity.Text)))
         {
             MessageBox.Show(this, T("Check the port and both SSH keys.", "Проверьте порт и оба ключа SSH."), Text);
             return;
@@ -146,15 +187,18 @@ internal sealed class Setup : Form
         install.Enabled = false;
         try
         {
-            var raw = Convert.FromBase64String(pin[1]);
-            string fingerprint;
-            using (var hash = SHA256.Create()) fingerprint = Convert.ToBase64String(hash.ComputeHash(raw)).TrimEnd('=');
-            if (MessageBox.Show(this, T("Compare this fingerprint with the trusted server console.", "Сверьте отпечаток с доверенной консолью сервера.") +
-                "\n\nSHA256:" + fingerprint, Text, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            if (!updating)
+            {
+                var raw = Convert.FromBase64String(pin[1]);
+                string fingerprint;
+                using (var hash = SHA256.Create()) fingerprint = Convert.ToBase64String(hash.ComputeHash(raw)).TrimEnd('=');
+                if (MessageBox.Show(this, T("Compare this fingerprint with the trusted server console.", "Сверьте отпечаток с доверенной консолью сервера.") +
+                    "\n\nSHA256:" + fingerprint, Text, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            }
             var selected = new System.Collections.Generic.List<string>();
             for (int i = 0; i < profiles.Length; i++) if (profiles[i].Checked) selected.Add(profileNames[i]);
-            var command = "-NoProfile -ExecutionPolicy RemoteSigned -File " + Quote(Path.Combine(directory, "INSTALL.ps1")) +
-                " -Server " + Quote(server.Text.Trim()) + " -Port " + sshPort + " -SshUser " + Quote(login.Text.Trim()) +
+            var command = updating ? "-Update" :
+                "-Server " + Quote(server.Text.Trim()) + " -Port " + sshPort + " -SshUser " + Quote(login.Text.Trim()) +
                 " -HostKey " + Quote(pin[0] + " " + pin[1]) + " -IdentityFile " + Quote(Path.GetFullPath(identity.Text)) +
                 " -Profiles " + Quote(string.Join(",", selected)) +
                 (autostart.Checked ? "" : " -NoAutostart");
@@ -163,12 +207,7 @@ internal sealed class Setup : Form
                 using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("Payload"))
                 using (var zip = new ZipArchive(payload, ZipArchiveMode.Read))
                     zip.ExtractToDirectory(directory);
-                var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), command);
-                start.UseShellExecute = false;
-                start.CreateNoWindow = true;
-                start.RedirectStandardOutput = true;
-                start.RedirectStandardError = true;
-                using (var process = Process.Start(start))
+                using (var process = StartShell(Path.Combine(directory, "INSTALL.ps1"), "", command, true))
                 {
                     var error = process.StandardError.ReadToEndAsync();
                     process.StandardOutput.ReadToEnd();

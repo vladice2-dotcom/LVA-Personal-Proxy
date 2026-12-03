@@ -238,6 +238,7 @@ $recover.DropDownItems.Add('Аварийный возврат прежних н�
     }
 }})
 $autostart = $menu.Items.Add('Автозапуск')
+$autostart.Visible = -not $script:lvaPortable
 $autostart.Add_Click({ Invoke-ProxyMenu {
     $task = Get-ScheduledTask -TaskName $script:singTask -TaskPath '\' -ErrorAction SilentlyContinue
     if ($task -and $task.State -ne 'Disabled') { Disable-ScheduledTask -InputObject $task | Out-Null }
@@ -245,7 +246,15 @@ $autostart.Add_Click({ Invoke-ProxyMenu {
     else { throw 'Задача автозапуска не найдена.' }
 }})
 $menu.Items.Add('Просмотр журналов').Add_Click({ Invoke-ProxyMenu { Invoke-Item -LiteralPath $script:ppRuntime } })
-$menu.Items.Add('Выход').Add_Click({ [Windows.Forms.Application]::ExitThread() })
+$menu.Items.Add('Выход').Add_Click({
+    if ($script:lvaPortable) {
+        Invoke-ProxyMenu {
+            & (Join-Path $PSScriptRoot 'Switch-PersonalProxy.ps1') -Action Restore
+            if ($script:singOwner -and -not $script:singOwner.HasExited) { $script:singOwner.Kill() }
+            [Windows.Forms.Application]::ExitThread()
+        }
+    } else { [Windows.Forms.Application]::ExitThread() }
+})
 $menu.Add_Opening({
     $routes = Get-ProxyRoutes
     foreach ($key in $routeItems.Keys) { $routeItems[$key].Checked = $routes.$key }

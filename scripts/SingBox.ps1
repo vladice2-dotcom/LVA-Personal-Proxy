@@ -1,4 +1,5 @@
-﻿$script:singDirectory = Join-Path $env:LOCALAPPDATA 'LVA-Personal-Proxy'
+﻿. (Join-Path $PSScriptRoot 'ProductPaths.ps1')
+$script:singDirectory = $script:lvaHome
 $script:singTask = 'LVA-Personal-Proxy-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $script:singPort = 29881
 $script:singExe = Join-Path $script:singDirectory 'sing-box.exe'
@@ -91,6 +92,7 @@ function Test-SingBoxConnection {
 }
 
 function Register-SingBoxTray([string]$TrayScript) {
+    if ($script:lvaPortable) { throw 'Autostart is unavailable in portable mode.' }
     if (-not (Test-Path -LiteralPath $script:singMarker -PathType Leaf)) { throw 'Install sing-box first.' }
     $shell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $arguments = '-NoProfile -STA -WindowStyle Hidden -File "{0}" -Action Tray' -f $TrayScript

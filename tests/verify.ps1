@@ -17,8 +17,6 @@ try {
     catch { $rejected=$true }
     if(-not $rejected){throw 'Malformed host pin accepted.'}
 } finally { Remove-Item -LiteralPath $temp }
-python.exe -B (Join-Path $root 'scripts/pac_server.py')
-if($LASTEXITCODE){throw 'PAC test failed.'}
 powershell.exe -NoProfile -STA -File (Join-Path $root 'scripts/Personal-Proxy.ps1') -Action TraySmoke
 if($LASTEXITCODE){throw 'Tray smoke failed.'}
 'Local verification passed.'
