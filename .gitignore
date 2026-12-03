@@ -1,0 +1,16 @@
+/dist/
+/.venv/
+__pycache__/
+*.pyc
+*.key
+*.pem
+*.ppk
+*.log
+*.zip
+*.exe
+known_hosts*
+.env*
+config.json
+install.json
+*restore.json
+*original.json

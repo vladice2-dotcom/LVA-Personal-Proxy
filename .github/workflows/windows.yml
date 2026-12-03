@@ -1,0 +1,16 @@
+name: Windows beta checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Test and compile
+        shell: powershell
+        run: |
+          .\tests\verify.ps1
+          .\Build.ps1
+          $setup = Start-Process -FilePath '.\dist\LVA-Personal-Proxy-Setup-x64.exe' -ArgumentList '--smoke' -PassThru -Wait
+          if ($setup.ExitCode) { throw 'Installer smoke failed.' }

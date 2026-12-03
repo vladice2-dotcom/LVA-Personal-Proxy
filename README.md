@@ -1,0 +1,20 @@
+# LVA Personal Proxy
+
+[Русская версия](README.ru.md)
+
+Selective routing on Windows through your own SSH server. A single sing-box process exposes HTTP CONNECT and SOCKS5 on loopback. Windows PAC selects destinations for apps that honor it. Claude Code uses its documented environment settings.
+
+![LVA Personal Proxy setup with empty connection fields](docs/setup.png)
+
+## Install
+
+1. Prepare an SSH server and an individual client key. Get the server's Ed25519 host public key from a trusted console. See [server setup](docs/VPS.md).
+2. On Windows 10 or 11 x64, install Python 3.11 or later with psutil. Keep Windows security protections enabled.
+3. Verify the SHA-256 of the beta setup against the draft release manifest from a trusted channel. Run the setup, enter the connection details, and independently compare the displayed fingerprint.
+4. Save your work and resolve any active Windows proxy before enabling routing in the tray. Check the tray HTTPS indicator and the actual application's connection.
+
+The setup is unsigned. The tray uses Russian. A portable ZIP and installation from the source use the same [deployment script](INSTALL.ps1). See [operations and recovery](docs/OPERATIONS.md) and [compatibility](docs/TESTING.md).
+
+## Install with Codex
+
+> Install LVA Personal Proxy from https://github.com/vladice2-dotcom/LVA-Personal-Proxy. Read AGENTS.md first. Verify the release and the local prerequisites, then open the setup. Let me enter connection details locally and compare the host fingerprint. Preserve the active proxy and current sessions. Report the tests you actually perform.
