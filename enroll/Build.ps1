@@ -14,7 +14,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $goroot 'LICENSE') -Destination (Join-Path $licenses 'go-LICENSE.txt')
     Copy-Item -LiteralPath (Join-Path $goroot 'PATENTS') -Destination (Join-Path $licenses 'go-PATENTS.txt')
     foreach($module in 'golang.org/x/crypto','golang.org/x/sys'){
-        $library=& $go.Source list -mod=readonly -m -json $module | ConvertFrom-Json
+        $library=& $go.Source mod download -json $module | ConvertFrom-Json
         if($LASTEXITCODE -or -not $library.Dir){throw "Missing module: $module"}
         $name=$module.Split('/')[-1]
         foreach($notice in 'LICENSE','PATENTS'){
