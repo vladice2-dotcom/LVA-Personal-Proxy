@@ -9,7 +9,8 @@
 | YouTube | Earlier short 1080p worked. Seeking, 4K and stability remain open |
 | Antigravity | Prior network reached sign-in. Account availability prevented a full check |
 | Karing and zapret | No driver added. Simultaneous operation with the new product is unverified |
+| SSH setup wizard | Windows smoke exercises all three mode layouts, bundled key generation and prepared profile import. The OpenSSH integration job validates password enrollment, existing and prepared keys, consent, pin rejection, wrong password and preservation of the prior server configuration. |
 
 The migration test uses the published v0.1.0-beta ZIP and confirms the server/key config, route selection, installation marker and local log retain their original SHA-256. It stages both versions in a temporary directory, with no scheduled task or proxy registry changes.
 
-Pending on clean Windows 10/11 and a disposable owner-approved VPS: interactive installation from a downloaded EXE, logon autostart, live update, recovery, connected uninstall, wrong server key and authenticated app flows. No production proxy should be used for destructive or region-sensitive acceptance.
+Pending on clean Windows 10/11 and a disposable owner-approved VPS: interactive installation from a downloaded EXE, logon autostart, live update, recovery, connected uninstall and authenticated app flows. SSH integration runs on an isolated CI server. No production proxy should be used for destructive or region-sensitive acceptance.

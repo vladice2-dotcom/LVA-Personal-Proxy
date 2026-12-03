@@ -4,6 +4,7 @@ param([string]$Server,
       [string]$HostKey,
       [string]$IdentityFile,
       [string]$Profiles='openai,youtube',
+      [switch]$EmptyProfiles,
       [switch]$NoAutostart,
       [switch]$ValidateOnly,
       [switch]$Update,
@@ -27,7 +28,7 @@ $config=[ordered]@{
 }
 if ($ValidateOnly) { $config | ConvertTo-Json -Depth 6; return }
 }
-$selected=@($Profiles.Split(',') | Where-Object { $_ })
+$selected=@(if(-not $EmptyProfiles) { $Profiles.Split(',') | Where-Object { $_ } })
 if (@($selected | Where-Object { $_ -cnotin 'openai','youtube','antigravity','claude' }).Count) { throw 'Unknown routing profile.' }
 $runtime=$script:lvaHome
 $owned=Test-Path -LiteralPath $script:singMarker -PathType Leaf

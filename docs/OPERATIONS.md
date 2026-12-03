@@ -1,6 +1,6 @@
 # Operations
 
-The identity and server key should come from the owner. Enter them in the setup. The deployment script is embedded in the EXE, together with the app-local runtime and transport.
+Enter connection details in the setup using one of the [VPS connection methods](VPS.md). The deployment script is embedded in the EXE, together with the app-local runtime and transport.
 
 Use the tray recovery option to restore the prior Windows proxy and the managed Claude settings. Keep the initial recovery snapshot outside public artifacts. For Codex versions that support it, configure the official system-proxy feature in accordance with that version and verify the app-server route.
 

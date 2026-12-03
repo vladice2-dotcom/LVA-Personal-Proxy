@@ -1,7 +1,7 @@
-# LVA Personal Proxy v0.2.0-beta
+# LVA Personal Proxy v0.3.0-beta
 
-The unsigned Win10/11 x64 setup bundles CPython, psutil and sing-box. It runs offline and needs no user-installed runtimes or development tools. The portable ZIP contains an EXE and uses an adjacent data folder. The installer can upgrade the previous version with its existing server and routes.
+The unsigned Win10/11 x64 setup includes a connection wizard with password-based enrollment, existing-key login and prepared-server profile import. No local SSH client, Python or command-line tools need to be installed separately. A verified Ed25519 host public key or SHA-256 fingerprint is required.
 
-The transport and PAC design are retained. The restricted-PATH test starts both launchers, stages a fresh installation and an upgrade, and runs the tray smoke check, WinHTTP PAC lookup and diagnostics from the bundled runtime. See the [test matrix](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.2.0-beta/docs/TESTING.md) for what still requires clean Windows or a live server.
+The password flow asks for separate consent before adding one restricted public key to the remote SSH account, then reconnects by key. The login password is never persisted. Password enrollment requires an SSH server that already permits password authentication and a POSIX account with a writable standard authorized_keys file. Existing security policies remain effective.
 
-Manual update and recovery are documented. The [license notices](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.2.0-beta/THIRD_PARTY_NOTICES.md) link to the corresponding sing-box source. Clean Windows VM and live upgrade acceptance remain open.
+The working sing-box and PAC architecture are retained. [Connection guide](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.3.0-beta/docs/VPS.md) · [Test matrix](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.3.0-beta/docs/TESTING.md) · [Third-party notices and corresponding source](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.3.0-beta/THIRD_PARTY_NOTICES.md)

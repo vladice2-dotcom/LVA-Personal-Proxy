@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.0-beta
+
+- Added password-based SSH onboarding with explicit consent and automatic device key registration.
+- Added existing-key verification and prepared server profile import with optional local key generation.
+- Validate the Ed25519 host pin before authentication, then check key login and TCP forwarding before deployment.
+
 ## v0.2.0-beta
 
 - Embedded Python, psutil and sing-box for a dependency-free user installation and portable launch.

@@ -8,7 +8,7 @@ Selective routing on Windows through your own SSH server. A single sing-box proc
 
 ## Install
 
-1. Prepare an SSH server and an individual client key. Get the server's Ed25519 host public key from a trusted console. See [server setup](docs/VPS.md).
+1. Prepare an SSH server and get its Ed25519 key or fingerprint from a trusted console. The wizard can enroll a device key with password sign-in, use an existing key or load an administrator's server profile. See [server setup](docs/VPS.md).
 2. On Windows 10 or 11 x64, download the setup and verify its SHA-256 against the [release manifest](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/releases). The setup includes the Python runtime, psutil and sing-box. It installs offline and needs no Python, pip, Git, Codex or PATH changes.
 3. Keep Windows security protections enabled. Run the setup, enter the connection details, and independently compare the displayed fingerprint.
 4. Save your work and resolve any active Windows proxy before enabling routing in the tray. Check the tray HTTPS indicator and the actual application's connection.

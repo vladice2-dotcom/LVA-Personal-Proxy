@@ -1,0 +1,7 @@
+{
+  "Version": 1,
+  "Server": "vps.example.org",
+  "Port": 22,
+  "User": "proxy-user",
+  "HostKey": "SHA256:REPLACE_WITH_VERIFIED_ED25519_FINGERPRINT"
+}

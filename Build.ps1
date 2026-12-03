@@ -12,6 +12,7 @@ foreach($item in $includes) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $item) -Destination (Join-Path $stage $item) -Recurse
 }
 & (Join-Path $PSScriptRoot 'Dependencies.ps1') -Destination $stage -Cache $DependencyCache
+& (Join-Path $PSScriptRoot 'enroll/Build.ps1') -Destination $stage
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.File]::Delete($payload)
 [IO.Compression.ZipFile]::CreateFromDirectory($stage,$payload,[IO.Compression.CompressionLevel]::Fastest,$false)
@@ -28,7 +29,7 @@ $file=[IO.File]::Create($bitmapPath)
 try { $icon.Save($file) } finally { $file.Dispose(); $icon.Dispose(); $graphics.Dispose(); $image.Dispose() }
 $csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $exe=Join-Path $out 'LVA-Personal-Proxy-Setup-x64.exe'
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$exe" "/win32icon:$bitmapPath" "/resource:$payload,Payload" /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'setup/Setup.cs')
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$exe" "/win32icon:$bitmapPath" "/resource:$payload,Payload" /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'setup/Setup.cs') (Join-Path $PSScriptRoot 'setup/SshSetup.cs')
 if($LASTEXITCODE){throw 'Setup build failed.'}
 $portableExe=Join-Path $out 'LVA-Personal-Proxy-Portable-x64.exe'
 Copy-Item -LiteralPath $exe -Destination $portableExe -Force

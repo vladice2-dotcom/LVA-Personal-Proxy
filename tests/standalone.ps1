@@ -28,6 +28,23 @@ try {
     $archive=[IO.Compression.ZipArchive]::new($stream)
     try { [IO.Compression.ZipFileExtensions]::ExtractToDirectory($archive,$payload) }
     finally { $archive.Dispose();$stream.Dispose() }
+    $generated=Join-Path $testRoot 'fresh-device'
+    $helper=Join-Path $payload 'setup-tools/lva-ssh-setup.exe'
+    $previousEncoding=$OutputEncoding
+    try {
+        $OutputEncoding=[Text.UTF8Encoding]::new($false)
+        $result=@{Mode='generate';Identity=$generated} | ConvertTo-Json -Compress | & $helper | ConvertFrom-Json
+    } finally { $OutputEncoding=$previousEncoding }
+    if($LASTEXITCODE -or $result.status -ne 'ok' -or
+        [IO.File]::ReadAllText("$generated.pub") -notmatch '^ssh-ed25519 '){throw 'Bundled key generator failed.'}
+    $profileType=$assembly.GetType('ConnectionProfile')
+    $loaded=$profileType::Read((Join-Path $payload 'docs/server-profile.example.json'))
+    if($loaded.Version -ne 1 -or $loaded.Server -ne 'vps.example.org' -or $loaded.Port -ne 22){throw 'Profile import failed.'}
+    $badProfile=Join-Path $testRoot 'invalid-profile.json'
+    [IO.File]::WriteAllText($badProfile,'{"Version":1,"Server":"vps.example.org","Port":22,"User":"test","HostKey":"SHA256:dummy","Password":"dummy"}')
+    $rejected=$false
+    try { $profileType::Read($badProfile) | Out-Null } catch { $rejected=$true }
+    if(-not $rejected){throw 'Profile import accepted an unexpected credential field.'}
     $env:LVA_PORTABLE_HOME=Join-Path $testRoot 'portable-data'
     $pin='ssh-ed25519 '+[Convert]::ToBase64String([byte[]]@(0,0,0,11)+[Text.Encoding]::ASCII.GetBytes('ssh-ed25519')+[byte[]]@(0,0,0,32)+[byte[]]::new(32))
     $identity=Join-Path $testRoot 'fixture-identity'
