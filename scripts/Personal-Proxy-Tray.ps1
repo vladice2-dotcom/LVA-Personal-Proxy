@@ -145,7 +145,7 @@ $statusItem = $menu.Items.Add('Состояние подключения')
 $statusItem.Add_Click({ Show-ProxyMessage ("Статус: $script:healthState" + [Environment]::NewLine + 'Проверка HTTPS через 127.0.0.1:29881') })
 $menu.Items.Add('-') | Out-Null
 $routeItems = [ordered]@{}
-$labels = [ordered]@{ openai='Маршрут ChatGPT и Codex'; youtube='Маршрут YouTube'; antigravity='Маршрут Antigravity'; claude='Claude и Claude Code' }
+$labels = [ordered]@{ openai='Маршрут ChatGPT и Codex'; youtube='Маршрут YouTube'; antigravity='Маршрут Antigravity'; claude='Claude и Claude Code'; telegram='Telegram' }
 foreach ($key in $labels.Keys) {
     $item = $menu.Items.Add($labels[$key])
     $item.Tag = $key
@@ -159,6 +159,13 @@ foreach ($key in $labels.Keys) {
             else {
                 if ($sender.Tag -eq 'claude' -and -not $routes.claude) { Set-ClaudeCodeProxy $false }
                 Save-ProxyRoutes $routes
+            }
+            if ($sender.Tag -eq 'telegram') {
+                if ($routes.telegram) {
+                    Show-ProxyMessage 'Маршрут Telegram Web выбран. Для Telegram Desktop, Store или Portable откройте «Открыть приложения → Telegram → Подключить SOCKS5».'
+                } else {
+                    Show-ProxyMessage 'Маршрут Telegram Web выключен. Для настольного клиента верните прежний способ подключения в настройках прокси самого Telegram.'
+                }
             }
         }
     })
@@ -183,6 +190,23 @@ $applications.DropDownItems.Add('Claude Desktop').Add_Click({ Invoke-ProxyMenu {
 $applications.DropDownItems.Add('Claude в браузере').Add_Click({ Invoke-ProxyMenu {
     Start-Process 'https://claude.ai/'
 }})
+$telegramApps = $applications.DropDownItems.Add('Telegram')
+$telegramApps.DropDownItems.Add('Подключить SOCKS5').Add_Click({ Invoke-ProxyMenu {
+    if (-not (Get-PersonalProxyEnabled) -or $script:healthState -ne 'Работает') {
+        Show-ProxyMessage 'Сначала включите Personal Proxy и дождитесь зелёного значка.'
+        return
+    }
+    if (Confirm-ProxyAction 'Запомните текущие настройки прокси Telegram. Открыть запрос на добавление SOCKS5 127.0.0.1:29881? Подтвердите его в самом Telegram.') {
+        try { Start-Process 'tg://socks?server=127.0.0.1&port=29881' }
+        catch { Show-ProxyMessage 'Windows не открыла ссылку Telegram. В настройках Telegram выберите SOCKS5, введите 127.0.0.1 и порт 29881. Логин и пароль оставьте пустыми.' }
+    }
+}})
+$telegramApps.DropDownItems.Add('Открыть Telegram Web').Add_Click({ Invoke-ProxyMenu {
+    Start-Process 'https://web.telegram.org/'
+}})
+$telegramApps.DropDownItems.Add('Вернуть настройки Telegram').Add_Click({
+    Show-ProxyMessage 'В Telegram откройте «Настройки → Продвинутые настройки → Тип соединения». Выберите прежний прокси или «Без прокси», если раньше подключались напрямую. Переключатель Personal Proxy управляет только Telegram Web.'
+})
 $diagnostics = $menu.Items.Add('Диагностика')
 $diagnostics.DropDownItems.Add('Проверить HTTPS и сертификат').Add_Click({ Invoke-ProxyMenu {
     Test-SingBoxConnection | Out-Null

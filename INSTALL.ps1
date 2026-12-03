@@ -29,7 +29,7 @@ $config=[ordered]@{
 if ($ValidateOnly) { $config | ConvertTo-Json -Depth 6; return }
 }
 $selected=@(if(-not $EmptyProfiles) { $Profiles.Split(',') | Where-Object { $_ } })
-if (@($selected | Where-Object { $_ -cnotin 'openai','youtube','antigravity','claude' }).Count) { throw 'Unknown routing profile.' }
+if (@($selected | Where-Object { $_ -cnotin 'openai','youtube','antigravity','claude','telegram' }).Count) { throw 'Unknown routing profile.' }
 $runtime=$script:lvaHome
 $owned=Test-Path -LiteralPath $script:singMarker -PathType Leaf
 if($Update -ne $owned){throw 'Use the matching clean installation or update option.'}
@@ -82,7 +82,7 @@ try {
     $routing=Join-Path $runtime 'routes.json'
     if (-not (Test-Path -LiteralPath $routing)) {
         $routes=[ordered]@{}
-        foreach($profile in 'openai','youtube','antigravity','claude') { $routes[$profile]=$profile -cin $selected }
+        foreach($profile in 'openai','youtube','antigravity','claude','telegram') { $routes[$profile]=$profile -cin $selected }
         [IO.File]::WriteAllText($routing,($routes | ConvertTo-Json -Compress))
     }
 } catch {

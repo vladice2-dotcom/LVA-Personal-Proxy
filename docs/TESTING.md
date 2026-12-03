@@ -10,6 +10,9 @@
 | Antigravity | Prior network reached sign-in. Account availability prevented a full check |
 | Karing and zapret | No driver added. Simultaneous operation with the new product is unverified |
 | SSH setup wizard | Windows smoke exercises all three mode layouts, bundled key generation and prepared profile import. The OpenSSH integration job validates password enrollment, existing and prepared keys, consent, pin rejection, wrong password and preservation of the prior server configuration. |
+| Telegram Web | Split PAC and suffix boundaries verified. Anonymous HTTP/TLS checks and two HTTP 101 WebSocket handshakes observed through the existing transport. |
+| Telegram Desktop / Store / Portable | Telegram Desktop is present with the `tg:` handler on the working PC. SOCKS5 TCP to a Telegram DC and repeat connection passed. Store/Portable builds and login-dependent flows remain to be tested on a device with those clients. |
+| Telegram UDP and calls | No UDP response through SSH in a SOCKS5 control probe. The SSH outbound is TCP-only. Voice and video calls remain unverified. |
 
 The migration test uses the published v0.1.0-beta ZIP and confirms the server/key config, route selection, installation marker and local log retain their original SHA-256. It stages both versions in a temporary directory, with no scheduled task or proxy registry changes.
 

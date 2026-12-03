@@ -17,6 +17,8 @@ try {
     catch { $rejected=$true }
     if(-not $rejected){throw 'Malformed host pin accepted.'}
 } finally { Remove-Item -LiteralPath $temp }
-powershell.exe -NoProfile -STA -File (Join-Path $root 'scripts/Personal-Proxy.ps1') -Action TraySmoke
+$tray=powershell.exe -NoProfile -STA -File (Join-Path $root 'scripts/Personal-Proxy.ps1') -Action TraySmoke
 if($LASTEXITCODE){throw 'Tray smoke failed.'}
+if('Telegram' -cnotin $tray){throw 'Telegram toggle is missing from the tray.'}
+$tray
 'Local verification passed.'

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.0-beta
+
+- Added an opt-in Telegram Web route to the tray and setup.
+- Added Telegram's native SOCKS5 confirmation link and desktop rollback instructions.
+- Added split PAC tests for legacy settings, Telegram hosts and deceptive domain suffixes.
+
 ## v0.3.0-beta
 
 - Added password-based SSH onboarding with explicit consent and automatic device key registration.

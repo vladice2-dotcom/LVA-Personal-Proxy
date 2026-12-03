@@ -10,9 +10,10 @@ function Get-ProxyRoutes {
     if (Test-Path -LiteralPath $script:ppRoutes) {
         $routes = Get-Content -LiteralPath $script:ppRoutes -Raw -Encoding UTF8 | ConvertFrom-Json
         if (-not $routes.PSObject.Properties['claude']) { $routes | Add-Member -NotePropertyName claude -NotePropertyValue $false }
+        if (-not $routes.PSObject.Properties['telegram']) { $routes | Add-Member -NotePropertyName telegram -NotePropertyValue $false }
         return $routes
     }
-    [pscustomobject]@{ openai=$true; youtube=$true; antigravity=$false; claude=$false }
+    [pscustomobject]@{ openai=$true; youtube=$true; antigravity=$false; claude=$false; telegram=$false }
 }
 
 function Save-ProxyRoutes($Routes) {

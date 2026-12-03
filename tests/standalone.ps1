@@ -60,6 +60,8 @@ try {
     $runtime=Join-Path $env:LVA_PORTABLE_HOME 'runtime/python.exe'
     & $runtime -I -B (Join-Path $env:LVA_PORTABLE_HOME 'scripts/pac_server.py')
     if($LASTEXITCODE){throw 'Bundled PAC/WinHTTP check failed.'}
+    & $runtime -I -B (Join-Path $PSScriptRoot 'telegram_pac.py')
+    if($LASTEXITCODE){throw 'Telegram PAC selection check failed.'}
     foreach($probe in @(
         @('claude_proxy_settings.py','processes'),
         @('check_codex_environment.py','--report-desktop'),

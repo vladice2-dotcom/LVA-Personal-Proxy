@@ -4,6 +4,8 @@
 
 Selective routing on Windows through your own SSH server. A single sing-box process exposes HTTP CONNECT and SOCKS5 on loopback. Windows PAC selects destinations for apps that honor it. Claude Code uses its documented environment settings.
 
+Telegram Web has a dedicated PAC switch. Telegram Desktop, Microsoft Store and Portable can use native SOCKS5. The tray opens Telegram’s confirmation link if Windows has a Telegram handler. For manual setup or rollback, see the [Telegram guide](docs/TELEGRAM.md). UDP and calls through SSH are outside the verified feature set.
+
 ![LVA Personal Proxy setup with empty connection fields](docs/setup.png)
 
 ## Install

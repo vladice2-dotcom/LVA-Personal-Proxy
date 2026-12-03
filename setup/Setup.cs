@@ -14,8 +14,8 @@ internal sealed class Setup : Form
     readonly TextBox server = new TextBox(), port = new TextBox(), login = new TextBox();
     readonly TextBox hostKey = new TextBox(), identity = new TextBox();
     readonly CheckBox autostart = new CheckBox();
-    readonly CheckBox[] profiles = { new CheckBox(), new CheckBox(), new CheckBox(), new CheckBox() };
-    readonly string[] profileNames = { "openai", "youtube", "claude", "antigravity" };
+    readonly CheckBox[] profiles = { new CheckBox(), new CheckBox(), new CheckBox(), new CheckBox(), new CheckBox() };
+    readonly string[] profileNames = { "openai", "youtube", "claude", "antigravity", "telegram" };
     readonly ComboBox language = new ComboBox();
     readonly Label[] labels = new Label[5];
     readonly Label subtitle = new Label();
@@ -45,6 +45,7 @@ internal sealed class Setup : Form
                 form.Location = new Point(-16000, -16000);
                 form.ShowInTaskbar = false;
                 form.Show();
+                if (!form.profiles[4].Visible || form.profiles[4].Text != "Telegram" || form.profiles[4].Checked) return 1;
                 form.mode.SelectedIndex = 0;
                 if (!form.password.Visible || !form.password.UseSystemPasswordChar || form.identity.Visible) return 1;
                 form.mode.SelectedIndex = 1;
@@ -112,13 +113,14 @@ internal sealed class Setup : Form
         Place(password, 246, 312, 363, 30);
         Place(hint, 25, 361, 480, 69);
         Place(generate, 507, 357, 102, 39);
-        var names = new[] { "ChatGPT / Codex", "YouTube", "Claude", "Antigravity" };
+        var names = new[] { "ChatGPT / Codex", "YouTube", "Claude", "Antigravity", "Telegram" };
+        var profileHints = new ToolTip();
         for (int i = 0; i < profiles.Length; i++)
         {
             profiles[i].Text = names[i];
             profiles[i].Checked = i < 2;
             profiles[i].Enabled = !updating;
-            Place(profiles[i], 25 + i * 143, 428, 140, 27);
+            Place(profiles[i], i == 0 ? 25 : 170 + (i - 1) * 107, 428, i == 0 ? 145 : 107, 27);
         }
         Place(autostart, 25, 469, 550, 27);
         autostart.Checked = true;
@@ -142,6 +144,11 @@ internal sealed class Setup : Form
         install.BackColor = Color.FromArgb(18, 74, 105);
         install.ForeColor = Color.White;
         language.SelectedIndexChanged += delegate { Localize(); };
+        language.SelectedIndexChanged += delegate {
+            profileHints.SetToolTip(profiles[4], T("Routes Telegram Web. Connect the desktop app from the tray after installation.",
+                "Маршрут Telegram Web. Настольное приложение подключается отдельно из трея."));
+        };
+        FormClosed += delegate { profileHints.Dispose(); };
         mode.SelectedIndexChanged += delegate { UpdateMode(); };
         import.Click += delegate {
             using (var dialog = new OpenFileDialog { Filter = "LVA profile (*.json)|*.json" })
