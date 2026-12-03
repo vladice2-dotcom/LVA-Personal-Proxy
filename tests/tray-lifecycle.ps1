@@ -30,6 +30,13 @@ $ErrorActionPreference='Stop'
 $env:LVA_PORTABLE_HOME=$Runtime
 . $Controller
 $script:singPort=$Port
+$object = [pscustomobject]@{
+    ExecutablePath=$script:singExe
+    CommandLine=('"{0}" run -c "{1}"' -f $script:singExe,$script:singConfig) + [char]0xA0
+}
+if (Test-SingBoxCommand $object $script:singExe $script:singConfig) {
+    throw 'A non-ASCII argument suffix was treated as a Windows command separator.'
+}
 Update-SingBox
 '@)
 $start = [Diagnostics.ProcessStartInfo]::new($exe,('run -c "{0}" ' -f $config))

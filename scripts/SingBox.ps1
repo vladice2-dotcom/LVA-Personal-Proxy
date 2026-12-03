@@ -17,7 +17,7 @@ function Set-SingEvent([string]$Event) {
 
 function Test-SingBoxCommand($Process,[string]$Exe,[string]$Config) {
     $expected = '"{0}" run -c "{1}"' -f $Exe,$Config
-    $Process.ExecutablePath -eq $Exe -and ([string]$Process.CommandLine).TrimEnd() -ceq $expected
+    $Process.ExecutablePath -eq $Exe -and ([string]$Process.CommandLine).TrimEnd([char[]]@(32,9)) -ceq $expected
 }
 
 function Update-SingBox {

@@ -68,7 +68,12 @@ def replace_if_same(path, previous, content):
             file.write(content)
         if path.read_bytes() != previous:
             raise RuntimeError("Codex configuration changed during the switch")
-        temporary.replace(path)
+        replace = ctypes.WinDLL("kernel32", use_last_error=True).ReplaceFileW
+        replace.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR,
+                            wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p)
+        replace.restype = wintypes.BOOL
+        if not replace(str(path), str(temporary), None, 0, None, None):
+            raise ctypes.WinError(ctypes.get_last_error())
     finally:
         temporary.unlink(missing_ok=True)
 
