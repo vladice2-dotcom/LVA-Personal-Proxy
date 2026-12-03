@@ -6,7 +6,7 @@ $portable=Join-Path $out 'LVA-Personal-Proxy-Portable-x64.zip'
 $payload=Join-Path $out 'setup-payload.zip'
 $stage=Join-Path $out ('build-'+[guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($stage)
-$includes='INSTALL.ps1','UNINSTALL.ps1','README.md','README.ru.md','LICENSE','THIRD_PARTY_NOTICES.md','docs','scripts'
+$includes='INSTALL.ps1','UNINSTALL.ps1','README.md','README.ru.md','LICENSE','THIRD_PARTY_NOTICES.md','docs','licenses','scripts'
 try {
 foreach($item in $includes) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $item) -Destination (Join-Path $stage $item) -Recurse

@@ -195,6 +195,10 @@ internal sealed class Setup : Form
                 if (MessageBox.Show(this, T("Compare this fingerprint with the trusted server console.", "Сверьте отпечаток с доверенной консолью сервера.") +
                     "\n\nSHA256:" + fingerprint, Text, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
             }
+            if (MessageBox.Show(this, T(
+                "The bundled Windows Python includes Microsoft Distributable Code. Keep its notices, use it only on Microsoft platforms, and do not imply Microsoft endorsement or distribute it in unlawful, deceptive or malicious programs. Pass these protections on if you redistribute the Microsoft code. Full terms are in runtime/LICENSE.txt and apply only to that code. Do you agree?",
+                "Комплект Python для Windows включает распространяемый код Microsoft. Сохраняйте его уведомления, используйте его только на платформах Microsoft и не заявляйте об одобрении Microsoft. Не распространяйте его в незаконных, вводящих в заблуждение или вредоносных программах. При передаче этого кода сохраните те же условия. Полный текст в runtime/LICENSE.txt. Он относится только к коду Microsoft. Вы согласны?"),
+                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             var selected = new System.Collections.Generic.List<string>();
             for (int i = 0; i < profiles.Length; i++) if (profiles[i].Checked) selected.Add(profileNames[i]);
             var command = updating ? "-Update" :

@@ -60,11 +60,11 @@ $moved=[Collections.Generic.List[string]]::new()
 $installed=[Collections.Generic.List[string]]::new()
 $retainStage=$false
 try {
-    foreach($part in 'scripts','runtime','LICENSE','THIRD_PARTY_NOTICES.md','transport') {
+    foreach($part in 'scripts','runtime','LICENSE','THIRD_PARTY_NOTICES.md','transport','licenses') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $part) -Destination (Join-Path $tmp $part) -Recurse
     }
     if ($taskWasRunning -and -not $StageOnly) { Stop-ScheduledTask -InputObject $task }
-    foreach($part in 'scripts','runtime','LICENSE','THIRD_PARTY_NOTICES.md','transport') {
+    foreach($part in 'scripts','runtime','LICENSE','THIRD_PARTY_NOTICES.md','transport','licenses') {
         $destination=Join-Path $runtime $part
         if (Test-Path -LiteralPath $destination) {
             Move-Item -LiteralPath $destination -Destination (Join-Path $previous $part)
