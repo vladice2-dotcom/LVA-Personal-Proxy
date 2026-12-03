@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param([Parameter(Mandatory)][string]$SourceExe, [Parameter(Mandatory)][string]$SourceConfig, [switch]$AdoptExisting)
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'ProductPaths.ps1')
+. (Join-Path $PSScriptRoot 'SingBox.ps1')
 $directory = $script:lvaHome
 $hash = '314EF85CEFF7A847C8C44D99CBFABFB906B1C00E227655AD38B1DBBB2AA563A3'
 $SourceExe = (Resolve-Path -LiteralPath $SourceExe).Path
@@ -35,8 +35,7 @@ if ($AdoptExisting) {
         $processId = $current[0].OwningProcess
         $running = Get-CimInstance Win32_Process -Filter "ProcessId=$processId"
         $startTime = (Get-Process -Id $processId).StartTime.ToUniversalTime()
-        $command = ('"{0}" run -c "{1}"' -f $SourceExe,$SourceConfig)
-        if ($running.ExecutablePath -eq $SourceExe -and $running.CommandLine -eq $command -and
+        if ((Test-SingBoxCommand $running $SourceExe $SourceConfig) -and
             (Get-Item -LiteralPath $SourceConfig).LastWriteTimeUtc -le $startTime) {
             $adoption = @{ exe=$SourceExe; config=$SourceConfig; processId=$processId; startTicks=[string]$startTime.Ticks }
         }

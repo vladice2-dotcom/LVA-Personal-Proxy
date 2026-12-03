@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.1-beta
+
+- Fixed Windows PowerShell module discovery in Setup and UTF-8 output captured by the wizard.
+- Added Windows proxy and Codex process diagnostics with redacted environment values. Added a separate, reversible Codex setup action for stale user-level Karing settings.
+- Fixed tray recovery of an existing sing-box when Windows appends whitespace to its command line.
+- Made tray exit restore the saved Windows proxy with confirmation when LVA routing is active.
+- Added Windows regression checks for the packaged installer, migration, tray recovery and safe exit.
+
 ## v0.4.0-beta
 
 - Added an opt-in Telegram Web route to the tray and setup.

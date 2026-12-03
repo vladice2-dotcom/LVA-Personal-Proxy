@@ -1,5 +1,11 @@
-# LVA Personal Proxy v0.4.0-beta
+# LVA Personal Proxy v0.4.1-beta
 
-The setup and tray have a new Telegram switch for browser routing. Telegram Desktop, Store and Portable use the existing SOCKS5 listener with Telegram's built-in settings. Use the tray's confirmation link or enter the loopback address manually in Telegram. The Windows setup and portable ZIP are self-contained and unsigned.
+This beta fixes Windows PowerShell module discovery in the standalone wizard, displays Cyrillic child-process errors in UTF-8 and lets the tray recover an already running sing-box without interrupting the listener.
 
-Anonymous HTTPS and WebSocket handshakes and repeated SOCKS5 TCP connections were checked. UDP forwarding through SSH is unavailable. Account-dependent messaging, media, notifications and calls still need acceptance. [Compatibility and rollback](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.4.0-beta/docs/TELEGRAM.md)
+Windows proxy diagnostics distinguish system settings, user and system proxy variables, and live sockets. Codex migration and rollback require separate confirmation. Confirming tray Exit restores the saved Windows proxy settings when LVA routing is active.
+
+The setup and Portable ZIP include sing-box, Python and psutil. Check their SHA-256 against the attached manifest. The test suite covers staged installation and upgrade from the published v0.4.0-beta, exact proxy migration and rollback, and listener recovery. Clean interactive Windows 11 installation and authenticated desktop app acceptance for this build are pending.
+
+- [Installation](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.4.1-beta/README.md)
+- [Инструкция на русском](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.4.1-beta/README.ru.md)
+- [Switching and rollback](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.4.1-beta/docs/OPERATIONS.md)

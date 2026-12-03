@@ -10,6 +10,7 @@ param([string]$Server,
       [switch]$Update,
       [switch]$StageOnly)
 $ErrorActionPreference='Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot 'scripts/SingBox.ps1')
 if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Version.Build -lt 10240) { throw 'Windows 10 or 11 x64 required.' }
 if (-not $Update) {
@@ -28,6 +29,24 @@ $config=[ordered]@{
 }
 if ($ValidateOnly) { $config | ConvertTo-Json -Depth 6; return }
 }
+$required = @{
+    'Microsoft.PowerShell.Utility' = @('Get-FileHash')
+    'NetTCPIP' = @('Get-NetTCPConnection')
+    'ScheduledTasks' = @('Get-ScheduledTask')
+}
+if (-not $script:lvaPortable) {
+    $required.ScheduledTasks += @('New-ScheduledTaskAction','New-ScheduledTaskTrigger','New-ScheduledTaskPrincipal',
+        'New-ScheduledTaskSettingsSet','Register-ScheduledTask','Start-ScheduledTask','Stop-ScheduledTask')
+}
+foreach ($module in $required.Keys) {
+    try { Import-Module -Name (Join-Path $PSHOME "Modules/$module") -ErrorAction Stop }
+    catch { throw "Required Windows PowerShell module is unavailable: $module" }
+    foreach ($command in $required[$module]) {
+        if (-not (Get-Command "$module\$command" -ErrorAction SilentlyContinue)) {
+            throw "Required Windows PowerShell command is unavailable: $command"
+        }
+    }
+}
 $selected=@(if(-not $EmptyProfiles) { $Profiles.Split(',') | Where-Object { $_ } })
 if (@($selected | Where-Object { $_ -cnotin 'openai','youtube','antigravity','claude','telegram' }).Count) { throw 'Unknown routing profile.' }
 $runtime=$script:lvaHome
@@ -38,18 +57,18 @@ if ((Get-FileHash -LiteralPath $transport).Hash -ne '314EF85CEFF7A847C8C44D99CBF
 $bundled=Join-Path $PSScriptRoot 'runtime'
 & (Join-Path $bundled 'python.exe') -I -B -c "import ctypes, tomllib, psutil; assert psutil.__version__ == '7.2.2'"
 if ($LASTEXITCODE) { throw 'Bundled runtime integrity check failed.' }
-if (-not $owned -and (Get-NetTCPConnection -State Listen -LocalPort 29881,29885 -ErrorAction SilentlyContinue)) {
+if (-not $StageOnly -and -not $owned -and (Get-NetTCPConnection -State Listen -LocalPort 29881,29885 -ErrorAction SilentlyContinue)) {
     throw 'A required loopback port is in use.'
 }
 if ($Update) {
     $current=Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
-    if ($current.AutoConfigURL -match '^http://127\.0\.0\.1:29885/') { throw 'Turn off LVA routing in the existing tray before updating.' }
+    if (-not $StageOnly -and $current.AutoConfigURL -match '^http://127\.0\.0\.1:29885/') { throw 'Turn off LVA routing in the existing tray before updating.' }
     $marker=Get-Content -LiteralPath $script:singMarker -Raw -Encoding UTF8 | ConvertFrom-Json
     if ((Get-FileHash -LiteralPath $script:singConfig).Hash -ne $marker.configSha256 -or
         (Get-FileHash -LiteralPath $script:singExe).Hash -ne $marker.sha256 -or
         $marker.sha256 -ne (Get-FileHash -LiteralPath $transport).Hash) { throw 'The existing installation failed its integrity check.' }
 }
-$task=if(-not $script:lvaPortable) { Get-ScheduledTask -TaskName $script:singTask -ErrorAction SilentlyContinue }
+$task=if(-not $StageOnly -and -not $script:lvaPortable) { Get-ScheduledTask -TaskName $script:singTask -ErrorAction SilentlyContinue }
 $launcher=Join-Path $runtime 'scripts/Personal-Proxy.ps1'
 if($task -and (@($task.Actions).Count -ne 1 -or $task.Actions.Execute -ne $script:lvaShell -or
     $task.Actions.Arguments -notlike ('*"' + $launcher + '" -Action Tray'))) { throw 'Unexpected autostart task owner.' }

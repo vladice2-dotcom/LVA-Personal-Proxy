@@ -6,12 +6,15 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 import subprocess
 import tempfile
 import time
+import winreg
 
 import psutil
+from codex_pac_feature import config_path, current_setting
 
 
 KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "WS_PROXY", "WSS_PROXY", "NO_PROXY")
@@ -148,7 +151,8 @@ def windows_proxy_snapshot():
         return {"error": ctypes.get_last_error()}
     try:
         proxy_text = ctypes.wstring_at(config.proxy) if config.proxy else ""
-        endpoints = [entry.rsplit("=", 1)[-1].strip() for entry in proxy_text.split(";")]
+        endpoints = [re.sub(r"^(?:https?|socks|ftp)=", "", entry.strip(), flags=re.I)
+                     for entry in proxy_text.split(";")]
         return {"autoDetect": bool(config.auto_detect), "pacPresent": bool(config.pac),
                 "proxyPresent": bool(proxy_text),
                 "proxyContains3067": any(
@@ -159,6 +163,39 @@ def windows_proxy_snapshot():
         for pointer in (config.pac, config.proxy, config.bypass):
             if pointer:
                 free(pointer)
+
+
+def registry_proxy_values(root, path):
+    variables = {}
+    with winreg.OpenKey(root, path) as key:
+        for name in KEYS[:3]:
+            try:
+                value, kind = winreg.QueryValueEx(key, name)
+            except FileNotFoundError:
+                continue
+            if kind in (winreg.REG_SZ, winreg.REG_EXPAND_SZ):
+                variables[name] = os.path.expandvars(value) if kind == winreg.REG_EXPAND_SZ else value
+    return proxy_summary(variables)
+
+
+def proxy_overview():
+    result = {"windows": windows_proxy_snapshot(), "environment": {}}
+    for label, root, path in (
+        ("user", winreg.HKEY_CURRENT_USER, "Environment"),
+        ("machine", winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+    ):
+        try:
+            result["environment"][label] = {"status": "read", "variables": registry_proxy_values(root, path)}
+        except FileNotFoundError:
+            result["environment"][label] = {"status": "read", "variables": {}}
+        except OSError:
+            result["environment"][label] = {"status": "unavailable", "variables": {}}
+    result["processes"] = desktop_snapshot(include_shell=True)
+    try:
+        result["codexSystemProxy"] = current_setting(config_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError, AttributeError):
+        result["codexSystemProxy"] = "unavailable"
+    return result
 
 
 def verify(process, fields):
@@ -221,6 +258,7 @@ def main():
     target.add_argument("--pids", nargs="+", type=int)
     target.add_argument("--report-desktop", action="store_true")
     target.add_argument("--windows-proxy", action="store_true")
+    target.add_argument("--proxy-overview", action="store_true")
     parser.add_argument("--include-shell", action="store_true")
     args = parser.parse_args()
     if args.report_desktop:
@@ -228,6 +266,9 @@ def main():
         return
     if args.windows_proxy:
         print(json.dumps(windows_proxy_snapshot()))
+        return
+    if args.proxy_overview:
+        print(json.dumps(proxy_overview()))
         return
     expected = {}
     if args.proxy_url:

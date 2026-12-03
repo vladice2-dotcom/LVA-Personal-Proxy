@@ -12,7 +12,7 @@ if ($Action -eq 'Switch') {
     catch { Remove-Item -LiteralPath $snapshot; throw }
 } elseif (Test-Path -LiteralPath $script:ppSwitch) {
     $current = Get-ItemProperty $script:ppInternet
-    if ($current.AutoConfigURL -and -not $current.AutoConfigURL.StartsWith($script:ppPacBase)) {
+    if ($current.ProxyEnable -or ($current.AutoConfigURL -and -not (Get-PersonalProxyEnabled))) {
         throw 'A different proxy was configured after activation.'
     }
     Invoke-PersonalProxyUtility 'windows_proxy_settings.py' @('restore',$snapshot) | Out-Null

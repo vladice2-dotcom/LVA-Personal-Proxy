@@ -1,11 +1,25 @@
-param([string]$PreviousReleaseZip)
+param([string]$PreviousReleaseZip, [string]$TelegramReleaseZip)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $exe=Join-Path $root 'dist/LVA-Personal-Proxy-Setup-x64.exe'
 $testRoot=Join-Path ([IO.Path]::GetTempPath()) ('lva-offline-'+[guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($testRoot)
 $prior=@{}
-foreach($name in 'PATH','PYTHONHOME','PYTHONPATH','LVA_PORTABLE_HOME','LOCALAPPDATA') { $prior[$name]=[Environment]::GetEnvironmentVariable($name,'Process') }
+foreach($name in 'PATH','PSModulePath','PYTHONHOME','PYTHONPATH','LVA_PORTABLE_HOME','LOCALAPPDATA') { $prior[$name]=[Environment]::GetEnvironmentVariable($name,'Process') }
+function Invoke-SetupShell($Form,[string]$Script,[string]$Arguments,[string]$ExpectedError) {
+    $start=$Form.GetType().GetMethod('StartShell',[Reflection.BindingFlags]'Instance,NonPublic')
+    $child=$start.Invoke($Form,[object[]]@($Script,'',$Arguments,$true))
+    try {
+        $stdout=$child.StandardOutput.ReadToEndAsync()
+        $stderr=$child.StandardError.ReadToEndAsync()
+        if (-not $child.WaitForExit(60000)) { $child.Kill(); throw 'Setup child timeout.' }
+        $stdout.Result | Write-Output
+        $errorText=$stderr.Result
+        if ($ExpectedError) {
+            if (-not $child.ExitCode -or -not $errorText.Contains($ExpectedError)) { throw "Setup did not preserve the expected error text: $errorText" }
+        } elseif ($child.ExitCode) { throw "Setup child failed ($($child.ExitCode)): $errorText" }
+    } finally { $child.Dispose() }
+}
 try {
     $env:PATH="$env:WINDIR\System32;$env:WINDIR"
     $env:PYTHONHOME=Join-Path $testRoot 'nonexistent-python'
@@ -56,7 +70,23 @@ try {
     $format='PRIVATE KEY'
     [IO.File]::WriteAllLines($identity,@("-----BEGIN $format-----",$encoded,"-----END $format-----"))
     $connection=@{Server='vps.example.org';SshUser='test-user';HostKey=$pin;IdentityFile=$identity}
-    & (Join-Path $payload 'INSTALL.ps1') @connection -StageOnly
+    $env:LOCALAPPDATA=Join-Path $testRoot 'isolated-user'
+    $isolatedInstall=Join-Path $env:LOCALAPPDATA 'LVA-Personal-Proxy'
+    $env:LVA_PORTABLE_HOME=$null
+    $form=[Activator]::CreateInstance($assembly.GetType('Setup'),$true)
+    $installer=Join-Path $payload 'INSTALL.ps1'
+    $argsText='-Server vps.example.org -SshUser test-user -HostKey "{0}" -IdentityFile "{1}" -StageOnly' -f $pin,$identity
+    $corruptModulePath=Join-Path $testRoot 'missing-modules'
+    $unicodeScript=Join-Path $testRoot 'utf8-error.ps1'
+    $text=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('0J7RiNC40LHQutCwINC/0YDQvtCy0LXRgNC60Lg='))
+    [IO.File]::WriteAllText($unicodeScript,('[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)' + [Environment]::NewLine + "throw '$text'"),[Text.UTF8Encoding]::new($true))
+    try {
+        $env:PSModulePath=$corruptModulePath
+        Invoke-SetupShell $form $installer $argsText
+        Invoke-SetupShell $form $unicodeScript '' $text
+    } finally { $env:PSModulePath=$prior.PSModulePath; $form.Dispose() }
+    if (-not (Test-Path -LiteralPath (Join-Path $isolatedInstall 'install.json'))) { throw 'Packaged setup created no installation.' }
+    $env:LVA_PORTABLE_HOME=$isolatedInstall
     $runtime=Join-Path $env:LVA_PORTABLE_HOME 'runtime/python.exe'
     & $runtime -I -B (Join-Path $env:LVA_PORTABLE_HOME 'scripts/pac_server.py')
     if($LASTEXITCODE){throw 'Bundled PAC/WinHTTP check failed.'}
@@ -65,7 +95,7 @@ try {
     foreach($probe in @(
         @('claude_proxy_settings.py','processes'),
         @('check_codex_environment.py','--report-desktop'),
-        @('check_codex_environment.py','--windows-proxy')
+        @('check_codex_environment.py','--proxy-overview')
     )){
         & $runtime -I -B (Join-Path $env:LVA_PORTABLE_HOME "scripts/$($probe[0])") $probe[1] | Out-Null
         if($LASTEXITCODE){throw "Bundled diagnostic failed: $($probe[0])"}
@@ -74,6 +104,9 @@ try {
     & $shell -NoProfile -STA -File (Join-Path $env:LVA_PORTABLE_HOME 'scripts/Personal-Proxy.ps1') -Action TraySmoke
     if($LASTEXITCODE){throw 'Installed tray smoke check failed.'}
     'PASS: offline staged install, installed tray, portable launcher, PAC and diagnostics with restricted PATH'
+    & $runtime -I -B (Join-Path $PSScriptRoot 'codex_migration.py')
+    if($LASTEXITCODE){throw 'Codex migration regression failed.'}
+    & (Join-Path $PSScriptRoot 'tray-lifecycle.ps1') -Payload $payload -Fixture $isolatedInstall
 
     if($PreviousReleaseZip) {
         if((Get-FileHash -LiteralPath $PreviousReleaseZip).Hash -ne '01C0E4A3D69D4CF21BB0C61489733ED27BC62E340242B6F960942A985A2E51A9'){throw 'Previous release archive checksum mismatch.'}
@@ -96,6 +129,42 @@ try {
         & (Join-Path $installed 'runtime/python.exe') -I -B -c 'import psutil'
         if($LASTEXITCODE){throw 'Updated dependency check failed.'}
         'PASS: v0.1.0-beta staged update preserved config, routes, registration marker and logs byte for byte'
+    }
+
+    if($TelegramReleaseZip) {
+        if ((Get-FileHash -LiteralPath $TelegramReleaseZip).Hash -ne '52AB623B8D7E3050F92D95D4BE5DEA61F27A274BF7D5607BB1535C63140D8AB7') {
+            throw 'Telegram release archive checksum mismatch.'
+        }
+        $v4=Join-Path $testRoot 'v4-source'
+        [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $TelegramReleaseZip).Path,$v4)
+        $oldExe=Join-Path $v4 'LVA-Personal-Proxy-Portable-x64.exe'
+        $oldPayload=Join-Path $v4 'payload'
+        $oldAssembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($oldExe))
+        $oldStream=$oldAssembly.GetManifestResourceStream('Payload')
+        $oldArchive=[IO.Compression.ZipArchive]::new($oldStream)
+        try { [IO.Compression.ZipFileExtensions]::ExtractToDirectory($oldArchive,$oldPayload) }
+        finally { $oldArchive.Dispose(); $oldStream.Dispose() }
+        $env:LOCALAPPDATA=Join-Path $testRoot 'v4-user'
+        $env:LVA_PORTABLE_HOME=Join-Path $env:LOCALAPPDATA 'LVA-Personal-Proxy'
+        $installed=$env:LVA_PORTABLE_HOME
+        & (Join-Path $oldPayload 'INSTALL.ps1') @connection -Profiles 'youtube,telegram' -StageOnly
+        $env:LVA_PORTABLE_HOME=$null
+        [IO.File]::WriteAllText((Join-Path $installed 'lifecycle.log'),'synthetic user log')
+        [IO.File]::WriteAllText((Join-Path $installed 'windows-proxy-original.json'),'{"fixture":true}')
+        $before=@{ $identity=(Get-FileHash -LiteralPath $identity).Hash }
+        foreach($file in 'config.json','install.json','routes.json','lifecycle.log','windows-proxy-original.json') {
+            $path=Join-Path $installed $file
+            $before[$path]=(Get-FileHash -LiteralPath $path).Hash
+        }
+        $form=[Activator]::CreateInstance($assembly.GetType('Setup'),$true)
+        try { Invoke-SetupShell $form $installer '-Update -StageOnly' }
+        finally { $form.Dispose() }
+        foreach($path in $before.Keys) {
+            if ((Get-FileHash -LiteralPath $path).Hash -ne $before[$path]) { throw "Update changed $path" }
+        }
+        if ((Get-FileHash -LiteralPath (Join-Path $installed 'scripts/SingBox.ps1')).Hash -ne
+            (Get-FileHash -LiteralPath (Join-Path $payload 'scripts/SingBox.ps1')).Hash) { throw 'Updated transport controller not installed.' }
+        'PASS: packaged update from published v0.4.0-beta retained device key, config, profile flags, marker, log and proxy recovery bytes'
     }
 } finally {
     foreach($name in $prior.Keys){[Environment]::SetEnvironmentVariable($name,$prior[$name],'Process')}

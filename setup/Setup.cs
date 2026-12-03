@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Net.NetworkInformation;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using System.Windows.Forms;
 
 internal sealed class Setup : Form
@@ -190,7 +191,7 @@ internal sealed class Setup : Form
     {
         subtitle.Text = updating
             ? T("Update the bundled runtime and keep the existing setup.", "Обновление компонентов с сохранением существующих настроек.")
-            : T("Connect your SSH server and install the per-user tray.", "Подключите свой SSH-сервер и установите приложение для текущего пользователя.");
+            : T("Step 1. Install the tray. Enable routing separately after setup.", "Шаг 1. Установите приложение. Маршрутизация включается отдельно после установки.");
         labels[0].Text = T("Server IPv4 or hostname", "IP или домен сервера");
         labels[1].Text = T("SSH port", "Порт SSH");
         labels[2].Text = T("SSH username", "Имя пользователя SSH");
@@ -241,12 +242,19 @@ internal sealed class Setup : Form
 
     Process StartShell(string script, string options, string arguments, bool capture = false)
     {
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+        var shellHome = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0");
+        var start = new ProcessStartInfo(Path.Combine(shellHome, "powershell.exe"),
             "-NoProfile -ExecutionPolicy RemoteSigned " + options + " -File " + Quote(script) + " " + arguments);
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.RedirectStandardOutput = capture;
         start.RedirectStandardError = capture;
+        if (capture)
+        {
+            start.StandardOutputEncoding = Encoding.UTF8;
+            start.StandardErrorEncoding = Encoding.UTF8;
+        }
+        start.EnvironmentVariables["PSModulePath"] = Path.Combine(shellHome, "Modules");
         start.EnvironmentVariables.Remove("LVA_PORTABLE_HOME");
         if (portable) start.EnvironmentVariables["LVA_PORTABLE_HOME"] = runtimeDirectory;
         return Process.Start(start);
@@ -373,12 +381,15 @@ internal sealed class Setup : Form
                 using (var process = StartShell(Path.Combine(directory, "INSTALL.ps1"), "", command, true))
                 {
                     var error = process.StandardError.ReadToEndAsync();
-                    process.StandardOutput.ReadToEnd();
+                    var output = process.StandardOutput.ReadToEndAsync();
                     process.WaitForExit();
+                    output.GetAwaiter().GetResult();
                     if (process.ExitCode != 0) throw new InvalidOperationException(error.Result);
                 }
             });
-            MessageBox.Show(this, T("Installed. Enable the route in the tray to run the connection check.", "Установка завершена. Включите прокси в трее для проверки подключения."), Text);
+            MessageBox.Show(this, T(
+                "Step 2. Open Diagnostics → Windows proxy and Codex in the tray to check which proxy is active. When ready, choose Enable proxy. Setup has left your Windows route as it was.",
+                "Шаг 2. Проверьте текущий маршрут в меню «Диагностика → Прокси Windows и Codex». Когда будете готовы, выберите «Включить прокси». Установка сохранила прежний маршрут Windows."), Text);
         }
         catch (Exception ex)
         {

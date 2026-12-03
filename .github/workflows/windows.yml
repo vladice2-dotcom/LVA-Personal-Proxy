@@ -19,7 +19,9 @@ jobs:
           .\tests\verify.ps1
           $previous = Join-Path $env:RUNNER_TEMP 'LVA-0.1.0-beta-Portable.zip'
           Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/vladice2-dotcom/LVA-Personal-Proxy/releases/download/v0.1.0-beta/LVA-Personal-Proxy-Portable-x64.zip' -OutFile $previous
-          .\tests\standalone.ps1 -PreviousReleaseZip $previous
+          $telegram = Join-Path $env:RUNNER_TEMP 'LVA-0.4.0-beta-Portable.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/vladice2-dotcom/LVA-Personal-Proxy/releases/download/v0.4.0-beta/LVA-Personal-Proxy-Portable-x64.zip' -OutFile $telegram
+          .\tests\standalone.ps1 -PreviousReleaseZip $previous -TelegramReleaseZip $telegram
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: LVA-Personal-Proxy-Windows-x64

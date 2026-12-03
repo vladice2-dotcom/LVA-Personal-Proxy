@@ -15,6 +15,11 @@ function Set-SingEvent([string]$Event) {
         Add-Content -LiteralPath (Join-Path $script:singDirectory 'lifecycle.log') -Encoding UTF8
 }
 
+function Test-SingBoxCommand($Process,[string]$Exe,[string]$Config) {
+    $expected = '"{0}" run -c "{1}"' -f $Exe,$Config
+    $Process.ExecutablePath -eq $Exe -and ([string]$Process.CommandLine).TrimEnd() -ceq $expected
+}
+
 function Update-SingBox {
     if (-not (Test-Path -LiteralPath $script:singMarker -PathType Leaf)) { return 'Not installed' }
     $listener = @(Get-NetTCPConnection -State Listen -LocalPort $script:singPort -ErrorAction SilentlyContinue)
@@ -30,13 +35,12 @@ function Update-SingBox {
         $pairs = @(@{exe=$script:singExe;config=$script:singConfig})
         if ($state.adoption) { $pairs += $state.adoption }
         foreach ($pair in $pairs) {
-            $command = ('"{0}" run -c "{1}"' -f $pair.exe,$pair.config)
-            $matchesCommand = $process.ExecutablePath -eq $pair.exe -and $process.CommandLine -eq $command
-            $matchesRecordedProcess = $pair.processId -eq $processId -and
-                $pair.startTicks -eq [string]$owner.StartTime.ToUniversalTime().Ticks
-            if (-not ($matchesCommand -or $matchesRecordedProcess)) { continue }
+            if (-not (Test-SingBoxCommand $process $pair.exe $pair.config)) { continue }
+            $started = $owner.StartTime.ToUniversalTime()
+            if ($pair.processId -and ($pair.processId -ne $processId -or $pair.startTicks -ne [string]$started.Ticks)) { continue }
             if ((Get-FileHash -LiteralPath $pair.exe).Hash -ne $state.sha256 -or
-                (Get-FileHash -LiteralPath $pair.config).Hash -ne $state.configSha256) { continue }
+                (Get-FileHash -LiteralPath $pair.config).Hash -ne $state.configSha256 -or
+                (Get-Item -LiteralPath $pair.config).LastWriteTimeUtc -gt $started) { continue }
             if ($script:singOwner) { $script:singOwner.Dispose() }
             $script:singOwner = $owner
             Set-SingEvent "listener-ready pid=$processId"

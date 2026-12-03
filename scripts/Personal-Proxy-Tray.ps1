@@ -110,8 +110,45 @@ function Invoke-ProxyMenu([scriptblock]$Action) {
     try { & $Action }
     catch {
         Add-Content -LiteralPath (Join-Path $script:ppRuntime 'control.log') -Value $_.Exception.Message -Encoding UTF8
-        Show-ProxyMessage 'Операцию выполнить не удалось. Проверьте состояние Karing и закройте проверяемые приложения, если меняете режим. Подробности доступны в журнале.'
+        Show-ProxyMessage 'Операцию выполнить не удалось. Откройте «Диагностика → Прокси Windows и Codex». Подробности доступны в журнале.'
     } finally { $timer.Start() }
+}
+
+function Get-ProxyOverview {
+    Invoke-PersonalProxyUtility 'check_codex_environment.py' @('--proxy-overview') | ConvertFrom-Json
+}
+
+function Get-WindowsProxyLabel($Overview) {
+    $current = Get-ItemProperty $script:ppInternet
+    if ($current.ProxyEnable -or $Overview.windows.proxyPresent) {
+        if ($Overview.windows.proxyContains3067) { return 'Ручной прокси на 3067 (Karing)' }
+        return 'Другой ручной прокси'
+    }
+    if (Get-PersonalProxyEnabled) { return 'PAC Personal Proxy' }
+    if ($current.AutoConfigURL -or $Overview.windows.pacPresent) { return 'Другой PAC' }
+    if ($Overview.windows.error) { return 'Параметры WinHTTP недоступны' }
+    if ($Overview.windows.autoDetect) { return 'Автоматическое обнаружение (WPAD)' }
+    'Прямое подключение'
+}
+
+function Format-ProxyVariables($Variables) {
+    $values = foreach ($property in $Variables.PSObject.Properties) {
+        if ($property.Name -notin 'HTTP_PROXY','HTTPS_PROXY','ALL_PROXY') { continue }
+        $proxy = $property.Value
+        $display = if ($proxy.loopback -and $proxy.port) { "локальный порт $($proxy.port)" } else { 'задано' }
+        "$($property.Name) — $display"
+    }
+    if ($values) { $values -join ', ' } else { 'нет' }
+}
+
+function Close-PersonalProxyTray {
+    if ((Get-PersonalProxyEnabled) -or (Test-Path -LiteralPath $script:ppSwitch)) {
+        if (-not (Confirm-ProxyAction 'Восстановить прежние параметры прокси Windows и закрыть Personal Proxy? Если ранее вы освободили системный прокси Karing, включите его в Karing вручную. Для Telegram Desktop проверьте тип подключения в самом Telegram.')) { return }
+        & (Join-Path $PSScriptRoot 'Switch-PersonalProxy.ps1') -Action Restore
+        if (Get-PersonalProxyEnabled) { throw 'Параметры прокси Windows не восстановлены.' }
+    }
+    if ($script:lvaPortable -and $script:singOwner -and -not $script:singOwner.HasExited) { $script:singOwner.Kill() }
+    [Windows.Forms.Application]::ExitThread()
 }
 
 $timer = [Windows.Forms.Timer]::new()
@@ -122,6 +159,18 @@ $timer.Add_Tick({
 })
 $enable = $menu.Items.Add('Включить прокси')
 $enable.Add_Click({ Invoke-ProxyMenu {
+    $overview = Get-ProxyOverview
+    $windowsRoute = Get-WindowsProxyLabel $overview
+    if ($windowsRoute -notin 'Прямое подключение','Автоматическое обнаружение (WPAD)') {
+        Show-ProxyMessage ("Текущая настройка Windows — $windowsRoute. Если подключён Karing, выключите в нём только «Системный прокси», оставив подключение включённым. Затем повторите активацию.")
+        return
+    }
+    $uses3067 = @($overview.processes | Where-Object { 3067 -in $_.environmentPorts -or 3067 -in $_.connectedProxyPorts }).Count
+    $uses3067 += @($overview.environment.user.variables.PSObject.Properties.Value |
+        Where-Object { $_.loopback -and $_.port -eq 3067 }).Count
+    $uses3067 += @($overview.environment.machine.variables.PSObject.Properties.Value |
+        Where-Object { $_.loopback -and $_.port -eq 3067 }).Count
+    if ($uses3067 -and (Get-ProxyRoutes).openai -and -not (Confirm-ProxyAction 'В окружении или активных сокетах найден порт Karing 3067. Посмотрите «Диагностика → Прокси Windows и Codex» и при необходимости подготовьте Codex. Включить PAC сейчас?')) { return }
     foreach ($attempt in 1..16) {
         if ((Update-SingBox) -like 'Listening*') { break }
         Start-Sleep -Milliseconds 250
@@ -208,23 +257,48 @@ $telegramApps.DropDownItems.Add('Вернуть настройки Telegram').Ad
     Show-ProxyMessage 'В Telegram откройте «Настройки → Продвинутые настройки → Тип соединения». Выберите прежний прокси или «Без прокси», если раньше подключались напрямую. Переключатель Personal Proxy управляет только Telegram Web.'
 })
 $diagnostics = $menu.Items.Add('Диагностика')
+$diagnostics.DropDownItems.Add('Прокси Windows и Codex').Add_Click({ Invoke-ProxyMenu {
+    $overview = Get-ProxyOverview
+    $lines = @("Windows — $(Get-WindowsProxyLabel $overview)")
+    $feature = switch ($overview.codexSystemProxy) {
+        $true { 'включён' }
+        $false { 'выключен' }
+        'unavailable' { 'недоступно' }
+        default { 'явно не задан' }
+    }
+    $lines += "Системный прокси в config.toml Codex — $feature"
+    foreach ($scope in @(@('user','Пользователь'),@('machine','Система'))) {
+        $environment = $overview.environment.($scope[0])
+        $summary = if ($environment.status -eq 'read') { Format-ProxyVariables $environment.variables } else { 'недоступно' }
+        $lines += "$($scope[1]) — $summary"
+    }
+    $lines += ''
+    foreach ($process in $overview.processes) {
+        if ($process.role -eq 'launch-context' -and 3067 -notin $process.environmentPorts -and 3067 -notin $process.connectedProxyPorts) { continue }
+        $kind = switch ($process.role) {
+            'desktop-app-server' { 'Сервер Codex' }
+            'desktop-main' { 'Приложение Desktop' }
+            'utility' { 'Сетевой процесс Electron' }
+            'unverified' { 'Процесс не идентифицирован' }
+            default { $process.name }
+        }
+        $variables = if ($process.environmentStatus -eq 'read') { Format-ProxyVariables $process.proxyVariables } else { 'недоступно' }
+        $sockets = if ($process.connectionsStatus -ne 'read') { 'недоступно' }
+            elseif ($process.connectedProxyPorts) { $process.connectedProxyPorts -join ', ' } else { 'нет' }
+        $lines += "$kind $($process.pid) — окружение: $variables. TCP к локальным прокси: $sockets. Прямые TCP/443: $($process.directTlsSocketCount)."
+    }
+    Show-ProxyMessage ($lines -join [Environment]::NewLine)
+}})
+$diagnostics.DropDownItems.Add('Подготовить Codex к системному прокси').Add_Click({ Invoke-ProxyMenu {
+    if (Confirm-ProxyAction 'Сохранить резервную копию config.toml, включить системный прокси Codex и убрать пользовательские значения HTTP_PROXY, HTTPS_PROXY и ALL_PROXY, если они указывают точно на 127.0.0.1:3067? Сохраните работу перед полным ручным перезапуском Codex Desktop.') {
+        $receipt = Join-Path $script:ppRuntime 'codex-proxy-recovery.json'
+        Invoke-PersonalProxyUtility 'codex_pac_feature.py' @('prepare',$receipt) | Out-Null
+        Show-ProxyMessage 'Подготовка выполнена. Полностью завершите и запустите Codex Desktop вручную. Во время запроса проверьте порты сетевого процесса Electron и сервера Codex в диагностике.'
+    }
+}})
 $diagnostics.DropDownItems.Add('Проверить HTTPS и сертификат').Add_Click({ Invoke-ProxyMenu {
     Test-SingBoxConnection | Out-Null
     Show-ProxyMessage 'HTTPS через sing-box работает. Сертификат проверен.'
-}})
-$diagnostics.DropDownItems.Add('Маршруты процессов Desktop').Add_Click({ Invoke-ProxyMenu {
-    $raw = Invoke-PersonalProxyUtility 'check_codex_environment.py' @('--report-desktop')
-    $rows = foreach ($process in ($raw | ConvertFrom-Json)) {
-        $kind = switch ($process.role) {
-            'desktop-app-server' { 'Сервер Codex' }
-            'desktop-main' { 'Приложение' }
-            'utility' { 'Служебный процесс' }
-            default { 'Дочерний процесс' }
-        }
-        "$kind $($process.pid) — прокси: $($process.connectedProxyPorts -join ', '), прямой TCP/443: $($process.directTlsSocketCount)"
-    }
-    if ($rows) { Show-ProxyMessage ($rows -join [Environment]::NewLine) }
-    else { Show-ProxyMessage 'Процессы ChatGPT и Codex не найдены.' }
 }})
 $diagnostics.DropDownItems.Add('Сеть и процессы Claude').Add_Click({ Invoke-ProxyMenu {
     $network = Invoke-PersonalProxyUtility 'claude_proxy_settings.py' @('probe')
@@ -261,6 +335,13 @@ $recover.DropDownItems.Add('Аварийный возврат прежних н�
         Update-Indicator
     }
 }})
+$recover.DropDownItems.Add('Вернуть настройки Codex и переменные Karing').Add_Click({ Invoke-ProxyMenu {
+    if (Confirm-ProxyAction 'Восстановить исходный параметр прокси Codex и сохранённые пользовательские переменные? Применение в Codex потребует полного ручного перезапуска.') {
+        $receipt = Join-Path $script:ppRuntime 'codex-proxy-recovery.json'
+        Invoke-PersonalProxyUtility 'codex_pac_feature.py' @('undo',$receipt) | Out-Null
+        Show-ProxyMessage 'Восстановление настроек Codex выполнено. При необходимости включите «Системный прокси» в Karing вручную.'
+    }
+}})
 $autostart = $menu.Items.Add('Автозапуск')
 $autostart.Visible = -not $script:lvaPortable
 $autostart.Add_Click({ Invoke-ProxyMenu {
@@ -270,15 +351,7 @@ $autostart.Add_Click({ Invoke-ProxyMenu {
     else { throw 'Задача автозапуска не найдена.' }
 }})
 $menu.Items.Add('Просмотр журналов').Add_Click({ Invoke-ProxyMenu { Invoke-Item -LiteralPath $script:ppRuntime } })
-$menu.Items.Add('Выход').Add_Click({
-    if ($script:lvaPortable) {
-        Invoke-ProxyMenu {
-            & (Join-Path $PSScriptRoot 'Switch-PersonalProxy.ps1') -Action Restore
-            if ($script:singOwner -and -not $script:singOwner.HasExited) { $script:singOwner.Kill() }
-            [Windows.Forms.Application]::ExitThread()
-        }
-    } else { [Windows.Forms.Application]::ExitThread() }
-})
+$menu.Items.Add('Выход').Add_Click({ Invoke-ProxyMenu { Close-PersonalProxyTray } })
 $menu.Add_Opening({
     $routes = Get-ProxyRoutes
     foreach ($key in $routeItems.Keys) { $routeItems[$key].Checked = $routes.$key }
