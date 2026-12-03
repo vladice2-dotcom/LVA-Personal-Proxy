@@ -29,14 +29,14 @@ try {
     try { [IO.Compression.ZipFileExtensions]::ExtractToDirectory($archive,$payload) }
     finally { $archive.Dispose();$stream.Dispose() }
     $generated=Join-Path $testRoot 'fresh-device'
-    $helper=Join-Path $payload 'setup-tools/lva-ssh-setup.exe'
-    $previousEncoding=$OutputEncoding
-    try {
-        $OutputEncoding=[Text.UTF8Encoding]::new($false)
-        $result=@{Mode='generate';Identity=$generated} | ConvertTo-Json -Compress | & $helper | ConvertFrom-Json
-    } finally { $OutputEncoding=$previousEncoding }
-    if($LASTEXITCODE -or $result.status -ne 'ok' -or
-        [IO.File]::ReadAllText("$generated.pub") -notmatch '^ssh-ed25519 '){throw 'Bundled key generator failed.'}
+    $helper=[string](Join-Path $payload 'setup-tools/lva-ssh-setup.exe')
+    $parameters=[Collections.Generic.Dictionary[string,object]]::new()
+    $parameters.Add('Mode','generate')
+    $parameters.Add('Identity',[string]$generated)
+    $runner=$assembly.GetType('SshSetup').GetMethod('Run',[Reflection.BindingFlags]'Static,NonPublic')
+    $result=$runner.Invoke($null,[object[]]@($helper,$parameters))
+    if($result.status -ne 'ok'){throw "Bundled key generator failed with status $($result.status)."}
+    if([IO.File]::ReadAllText("$generated.pub") -notmatch '^ssh-ed25519 '){throw 'Bundled key generator returned an invalid public key.'}
     $profileType=$assembly.GetType('ConnectionProfile')
     $loaded=$profileType::Read((Join-Path $payload 'docs/server-profile.example.json'))
     if($loaded.Version -ne 1 -or $loaded.Server -ne 'vps.example.org' -or $loaded.Port -ne 22){throw 'Profile import failed.'}
