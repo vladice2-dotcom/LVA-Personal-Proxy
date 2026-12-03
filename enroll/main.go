@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -237,7 +238,13 @@ func execute(r request) result {
 
 func main() {
 	var r request
-	decoder := json.NewDecoder(io.LimitReader(os.Stdin, 64*1024))
+	reader := bufio.NewReader(io.LimitReader(os.Stdin, 64*1024))
+	// Windows PowerShell or .NET Framework may prefix a redirected UTF-8 stream
+	// with a preamble, depending on the console encoding.
+	if prefix, _ := reader.Peek(3); bytes.Equal(prefix, []byte{0xef, 0xbb, 0xbf}) {
+		reader.Discard(3)
+	}
+	decoder := json.NewDecoder(reader)
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&r) != nil {
 		json.NewEncoder(os.Stdout).Encode(result{Status: "input"})

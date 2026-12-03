@@ -99,7 +99,8 @@ UsePAM no
             assert command("sudo", "stat", "-c", "%a", str(auth)).stdout.strip() == "600"
             assert config.read_bytes() == before_config
             prepared = root / "prepared-device"
-            assert invoke(Mode="generate", Identity=str(prepared))["status"] == "ok"
+            piped = "\ufeff" + json.dumps({"Mode": "generate", "Identity": str(prepared)})
+            assert json.loads(command(helper, input=piped).stdout)["status"] == "ok"
             assert invoke(Mode="verify", Identity=str(prepared))["status"] == "auth"
             profile_key = '\nrestrict,port-forwarding,command="/bin/false" ' + prepared.with_suffix(".pub").read_text()
             command("sudo", "-u", user, "tee", "-a", str(auth), input=profile_key)
