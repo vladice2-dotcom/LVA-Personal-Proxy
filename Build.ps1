@@ -13,6 +13,9 @@ foreach($item in $includes) {
 }
 & (Join-Path $PSScriptRoot 'Dependencies.ps1') -Destination $stage -Cache $DependencyCache
 & (Join-Path $PSScriptRoot 'enroll/Build.ps1') -Destination $stage
+$csc=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+& $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$stage/scripts/LVA-Tray.exe" (Join-Path $PSScriptRoot 'setup/TrayHost.cs')
+if($LASTEXITCODE){throw 'Tray host build failed.'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.File]::Delete($payload)
 [IO.Compression.ZipFile]::CreateFromDirectory($stage,$payload,[IO.Compression.CompressionLevel]::Fastest,$false)

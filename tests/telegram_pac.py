@@ -9,6 +9,8 @@ from http.server import ThreadingHTTPServer
 
 from pac_server import Handler, verify_windows
 from pac_routes import load
+from windows_proxy_settings import check_routes, PAC_URL
+from unittest.mock import patch
 
 
 URLS = (
@@ -43,6 +45,13 @@ with tempfile.TemporaryDirectory() as folder, ThreadingHTTPServer(("127.0.0.1", 
             error, routes = verify_windows(url, URLS)
             expected = [PROXY if toggled else "DIRECT"] * 6 + ["DIRECT", "DIRECT", PROXY, "DIRECT", PROXY, "DIRECT"]
             assert error == 0 and routes == expected, (error, routes)
+            with patch("windows_proxy_settings.verify_windows", return_value=(0, ["DIRECT"] * 6)):
+                try:
+                    check_routes(PAC_URL, state)
+                except RuntimeError:
+                    pass
+                else:
+                    raise AssertionError("all-DIRECT PAC passed for enabled routes")
     finally:
         server.shutdown()
         thread.join()

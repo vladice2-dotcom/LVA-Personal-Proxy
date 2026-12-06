@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.2-beta
+
+- Added a windowless logon and shortcut host with early logging and bounded tray restart.
+- Made transport startup independent of the PowerShell hash cmdlet. Added per-profile PAC verification before activation and during health checks.
+- Added user-task migration, external proxy status and exit handling, and aligned listener ownership checks during removal.
+- Added packaged host, Windows entry point and prior release upgrade regression tests.
+
 ## v0.4.1-beta
 
 - Fixed Windows PowerShell module discovery in Setup and UTF-8 output captured by the wizard.

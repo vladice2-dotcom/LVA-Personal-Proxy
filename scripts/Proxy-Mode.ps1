@@ -27,8 +27,8 @@ function Save-ProxyRoutes($Routes) {
 }
 
 function Get-PersonalProxyEnabled {
-    $current = (Get-ItemProperty $script:ppInternet).AutoConfigURL
-    [bool]($current -match '^http://127\.0\.0\.1:29885/personal-proxy\.pac(?:\?v=[0-9a-f]{32})?$')
+    $current = Get-ItemProperty $script:ppInternet
+    (-not $current.ProxyEnable -and $current.AutoConfigURL -match '^http://127\.0\.0\.1:29885/personal-proxy\.pac(?:\?v=[0-9a-f]{32})?$')
 }
 
 function Invoke-PersonalProxyUtility([string]$File,[string[]]$Arguments) {
@@ -106,7 +106,7 @@ function Set-PersonalProxyRouting([bool]$Enabled,$Routes) {
         if (-not (Test-Path -LiteralPath $script:ppSwitch)) { throw 'Сначала выполните первоначальное переключение.' }
         Start-RoutePac
         $url = $script:ppPacBase + '?v=' + [guid]::NewGuid().ToString('N')
-        Invoke-PersonalProxyUtility 'windows_proxy_settings.py' @('activate',$url) | Out-Null
+        Invoke-PersonalProxyUtility 'windows_proxy_settings.py' @('activate',$url,$script:ppRoutes) | Out-Null
         Set-ClaudeCodeProxy $Routes.claude
         $snapshotRetained = $false
     } catch {

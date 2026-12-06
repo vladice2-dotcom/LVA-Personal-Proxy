@@ -77,6 +77,26 @@ try {
 } finally { $probe.Stop() }
 'PASS: two independent transport controllers adopted the same live sing-box with a trailing space and preserved its SOCKS connection'
 
+# Exercise the product start path as well as adoption of the independently started child.
+$result = & $shell -NoProfile -File $observer $controller $runtime $port
+if ($LASTEXITCODE -or $result -ne 'Starting') { throw 'Managed launch failed.' }
+$started=$null
+try {
+    foreach ($attempt in 1..30) {
+        $listener=Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
+        if ($listener) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not $listener) { throw 'Managed launch did not open the fixture port.' }
+    $started=Get-Process -Id $listener.OwningProcess
+    if ($started.Path -ne $exe) { $started=$null; throw 'Unexpected owner of fixture port.' }
+    $adopted=& $shell -NoProfile -File $observer $controller $runtime $port
+    if ($LASTEXITCODE -or $adopted -ne "Listening on $port") { throw 'Managed launch could not be adopted.' }
+} finally {
+    if ($started) { $started.Kill(); $started.WaitForExit(); $started.Dispose() }
+}
+'PASS: production sing-box start and adoption by a fresh controller'
+
 $tokens=$null; $errors=$null
 $tray = Join-Path $Payload 'scripts/Personal-Proxy-Tray.ps1'
 $ast = [Management.Automation.Language.Parser]::ParseFile($tray,[ref]$tokens,[ref]$errors)
@@ -89,6 +109,8 @@ $script:ppSwitch=Join-Path $PSScriptRoot 'switch.json'
 $script:approve=$false
 function Get-PersonalProxyEnabled { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'restored')) }
 function Confirm-ProxyAction { $script:approve }
+function Get-ItemProperty { [pscustomobject]@{ProxyEnable=0;AutoConfigURL=$null} }
+function Set-SingEvent($Event) { if($Event -ne 'tray-exit-menu'){throw 'Unexpected exit event.'} }
 Close-PersonalProxyTray
 if (-not (Get-PersonalProxyEnabled)) { throw 'Exit cancellation restored proxy unexpectedly.' }
 $script:approve=$true

@@ -1,11 +1,7 @@
-# LVA Personal Proxy v0.4.1-beta
+# LVA Personal Proxy v0.4.2-beta
 
-This beta fixes Windows PowerShell module discovery in the standalone wizard, displays Cyrillic child-process errors in UTF-8 and lets the tray recover an already running sing-box without interrupting the listener.
+The signed-in user's tray and sing-box start without a console. The windowless host logs child starts and exits and retries an abnormal tray exit up to three times. Normal exit ends recovery. The tray reports external Windows proxy ownership. PAC validation now checks each selected profile and a direct destination.
 
-Windows proxy diagnostics distinguish system settings, user and system proxy variables, and live sockets. Codex migration and rollback require separate confirmation. Confirming tray Exit restores the saved Windows proxy settings when LVA routing is active.
+The installer migrates the standard logon task. For eligible customized tasks it asks for confirmation and retains the task XML and shortcut. The package includes sing-box and its application-local Python runtime. Compare the attached assets with SHA256SUMS.txt before installation.
 
-The setup and Portable ZIP include sing-box, Python and psutil. Check their SHA-256 against the attached manifest. The test suite covers staged installation and upgrade from the published v0.4.0-beta, exact proxy migration and rollback, and listener recovery. Clean interactive Windows 11 installation and authenticated desktop app acceptance for this build are pending.
-
-- [Installation](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.4.1-beta/README.md)
-- [Инструкция на русском](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.4.1-beta/README.ru.md)
-- [Switching and rollback](https://github.com/vladice2-dotcom/LVA-Personal-Proxy/blob/v0.4.1-beta/docs/OPERATIONS.md)
+The release checks cover isolated Windows installation, upgrades, tray child restart and listener adoption. Physical Windows 11 reboot and authenticated desktop acceptance remain pending.

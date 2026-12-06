@@ -7,15 +7,15 @@ if (-not (Test-Path -LiteralPath (Join-Path $runtime 'install.json'))) { return 
 $task=Get-ScheduledTask -TaskName $script:singTask -TaskPath '\' -ErrorAction SilentlyContinue
 if($task) {
     $launcher=Join-Path $scripts 'Personal-Proxy.ps1'
-    if(@($task.Actions).Count -ne 1 -or $task.Actions.Arguments -notlike ('*"' + $launcher + '" -Action Tray')) { throw 'Unexpected task owner.' }
+    if(-not (Test-TrayTaskAction $task)) { throw 'Unexpected task owner.' }
     Stop-ScheduledTask -InputObject $task
     Unregister-ScheduledTask -InputObject $task -Confirm:$false
 }
 foreach($listener in (Get-NetTCPConnection -LocalPort 29881 -State Listen -ErrorAction SilentlyContinue)) {
     $process=Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
-    if($process.ExecutablePath -eq $script:singExe -and $process.CommandLine -eq ('"{0}" run -c "{1}"' -f $script:singExe,$script:singConfig)) {
+    if(Test-SingBoxCommand $process $script:singExe $script:singConfig) {
         Stop-Process -Id $process.ProcessId -ErrorAction Stop
-    }
+    } else { throw 'Unexpected listener. Installation marker retained.' }
 }
 Remove-Item -LiteralPath (Join-Path $runtime 'install.json')
 'Removed the active registration. Local config and logs were retained.'

@@ -22,7 +22,7 @@ if ($decoded.Length -ne 51 -or [Text.Encoding]::ASCII.GetString($decoded,4,11) -
 $identity=(Resolve-Path -LiteralPath $IdentityFile).Path
 if (-not (Test-Path -LiteralPath $identity -PathType Leaf)) { throw 'SSH private key file missing.' }
 $config=[ordered]@{
-    log=@{level='warn';timestamp=$true}
+    log=@{level='warn';timestamp=$true;output=(Join-Path $script:lvaHome 'sing-box.log')}
     inbounds=@(@{type='mixed';tag='local';listen='127.0.0.1';listen_port=29881;set_system_proxy=$false})
     outbounds=@(@{type='ssh';tag='ssh';server=$Server;server_port=$Port;user=$SshUser;private_key_path=$identity;host_key=@($HostKey);host_key_algorithms=@('ssh-ed25519')})
     route=@{final='ssh'}
@@ -70,8 +70,18 @@ if ($Update) {
 }
 $task=if(-not $StageOnly -and -not $script:lvaPortable) { Get-ScheduledTask -TaskName $script:singTask -ErrorAction SilentlyContinue }
 $launcher=Join-Path $runtime 'scripts/Personal-Proxy.ps1'
-if($task -and (@($task.Actions).Count -ne 1 -or $task.Actions.Execute -ne $script:lvaShell -or
-    $task.Actions.Arguments -notlike ('*"' + $launcher + '" -Action Tray'))) { throw 'Unexpected autostart task owner.' }
+$customTask=$task -and -not (Test-TrayTaskAction $task)
+if ($task) {
+    $account=[Security.Principal.WindowsIdentity]::GetCurrent()
+    if (-not $Update -or $task.Principal.UserId -notin $account.Name,$account.User.Value -or
+        $task.Principal.RunLevel -ne 'Limited' -or $task.Principal.LogonType -ne 'Interactive' -or
+        @($task.Actions).Count -ne 1) { throw 'Unexpected task owner or principal. Original registration preserved.' }
+}
+if ($customTask) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $message="Задача LVA использует локальный запускатель $($task.Actions.Execute). Сохранить резервную копию задачи и ярлыка и заменить действие штатным запускателем LVA?"
+    if ([Windows.Forms.MessageBox]::Show($message,'LVA Personal Proxy','YesNo','Question','Button2') -ne 'Yes') { throw 'Task migration cancelled.' }
+}
 $taskWasRunning=$task.State -eq 'Running'
 $tmp=Join-Path $runtime ('stage-'+[guid]::NewGuid().ToString('N'))
 $previous=Join-Path $tmp 'previous'
@@ -79,6 +89,16 @@ $previous=Join-Path $tmp 'previous'
 $moved=[Collections.Generic.List[string]]::new()
 $installed=[Collections.Generic.List[string]]::new()
 $retainStage=$false
+$integrationStarted=$false
+$shortcutPath=Join-Path ([Environment]::GetFolderPath('Programs')) 'LVA Personal Proxy.lnk'
+if ($task) { $taskXml=Export-ScheduledTask -TaskName $script:singTask -TaskPath '\' }
+if ($customTask) {
+    $recovery=Join-Path $runtime ('startup-backup-'+[guid]::NewGuid().ToString('N'))
+    [void][IO.Directory]::CreateDirectory($recovery)
+    [IO.File]::WriteAllText((Join-Path $recovery 'task.xml'),$taskXml,[Text.Encoding]::Unicode)
+    if(Test-Path -LiteralPath $shortcutPath){Copy-Item -LiteralPath $shortcutPath -Destination (Join-Path $recovery 'startup.lnk')}
+}
+$createdFiles=@('install.json','routes.json','config.json','sing-box.exe') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $runtime $_)) }
 try {
     foreach($part in 'scripts','runtime','LICENSE','THIRD_PARTY_NOTICES.md','transport','licenses') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $part) -Destination (Join-Path $tmp $part) -Recurse
@@ -104,10 +124,40 @@ try {
         foreach($profile in 'openai','youtube','antigravity','claude','telegram') { $routes[$profile]=$profile -cin $selected }
         [IO.File]::WriteAllText($routing,($routes | ConvertTo-Json -Compress))
     }
+    if (-not $StageOnly) {
+        if (-not $script:lvaPortable) {
+            $savedShortcut=Join-Path $previous 'startup.lnk'
+            if (Test-Path -LiteralPath $shortcutPath) { Copy-Item -LiteralPath $shortcutPath -Destination $savedShortcut }
+            $integrationStarted=$true
+            $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
+            $shortcut.TargetPath=$script:trayHost
+            $shortcut.Arguments=''
+            $shortcut.WorkingDirectory=$runtime
+            $shortcut.Save()
+        }
+        if ($customTask -or ($task -and $task.State -eq 'Disabled' -and $task.Actions.Execute -ne $script:trayHost)) {
+            Set-ScheduledTask -TaskName $script:singTask -TaskPath '\' -Action (New-ScheduledTaskAction -Execute $script:trayHost) | Out-Null
+            if ($task.State -eq 'Disabled') { Disable-ScheduledTask -TaskName $script:singTask -TaskPath '\' | Out-Null }
+        }
+        if (-not $script:lvaPortable -and (($task -and $task.State -ne 'Disabled') -or (-not $task -and -not $NoAutostart))) {
+            & $launcher -Action TrayAutostart
+        } else {
+            Start-Process -FilePath $script:trayHost -WindowStyle Hidden
+        }
+    }
 } catch {
     $retainStage=$true
     foreach($part in $installed) { Move-Item -LiteralPath (Join-Path $runtime $part) -Destination (Join-Path $tmp $part) }
     foreach($part in $moved) { Move-Item -LiteralPath (Join-Path $previous $part) -Destination (Join-Path $runtime $part) }
+    foreach($part in $createdFiles) { [IO.File]::Delete((Join-Path $runtime $part)) }
+    if ($integrationStarted) {
+        if (Test-Path -LiteralPath $savedShortcut) { Copy-Item -LiteralPath $savedShortcut -Destination $shortcutPath -Force }
+        else { [IO.File]::Delete($shortcutPath) }
+        if ($taskXml) { Register-ScheduledTask -TaskName $script:singTask -TaskPath '\' -Xml $taskXml -Force | Out-Null }
+        elseif ($createdTask=Get-ScheduledTask -TaskName $script:singTask -TaskPath '\' -ErrorAction SilentlyContinue) {
+            if(Test-TrayTaskAction $createdTask) { Unregister-ScheduledTask -InputObject $createdTask -Confirm:$false }
+        }
+    }
     if ($taskWasRunning -and -not $StageOnly) { Start-ScheduledTask -TaskName $script:singTask }
     $retainStage=$false
     throw
@@ -116,19 +166,4 @@ try {
     if (-not $retainStage -and $verified -eq $tmp) { Remove-Item -LiteralPath $verified -Recurse -Force }
 }
 if ($StageOnly) { return }
-if (-not $script:lvaPortable) {
-    $menu=[Environment]::GetFolderPath('Programs')
-    if ($menu) {
-        $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $menu 'LVA Personal Proxy.lnk'))
-        $shortcut.TargetPath=$script:lvaShell
-        $shortcut.Arguments='-NoProfile -STA -WindowStyle Hidden -File "{0}" -Action Tray' -f $launcher
-        $shortcut.WorkingDirectory=$runtime
-        $shortcut.Save()
-    }
-}
-if (-not $script:lvaPortable -and (($task -and $task.State -ne 'Disabled') -or (-not $task -and -not $NoAutostart))) {
-    & $launcher -Action TrayAutostart
-} else {
-    Start-Process -FilePath $script:lvaShell -WindowStyle Hidden -ArgumentList ('-NoProfile -STA -WindowStyle Hidden -File "{0}" -Action Tray' -f $launcher)
-}
 'Installed. Select Enable in the tray after reviewing the active Windows proxy.'

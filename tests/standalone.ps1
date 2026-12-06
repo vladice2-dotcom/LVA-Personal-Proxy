@@ -1,4 +1,4 @@
-param([string]$PreviousReleaseZip, [string]$TelegramReleaseZip)
+param([string]$PreviousReleaseZip, [string]$TelegramReleaseZip, [string]$PriorSetup, [switch]$DesktopEntries)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $exe=Join-Path $root 'dist/LVA-Personal-Proxy-Setup-x64.exe'
@@ -107,6 +107,7 @@ try {
     & $runtime -I -B (Join-Path $PSScriptRoot 'codex_migration.py')
     if($LASTEXITCODE){throw 'Codex migration regression failed.'}
     & (Join-Path $PSScriptRoot 'tray-lifecycle.ps1') -Payload $payload -Fixture $isolatedInstall
+    & (Join-Path $PSScriptRoot 'tray-host.ps1') -Payload $payload -Fixture $isolatedInstall -DesktopEntries:$DesktopEntries
 
     if($PreviousReleaseZip) {
         if((Get-FileHash -LiteralPath $PreviousReleaseZip).Hash -ne '01C0E4A3D69D4CF21BB0C61489733ED27BC62E340242B6F960942A985A2E51A9'){throw 'Previous release archive checksum mismatch.'}
@@ -131,20 +132,26 @@ try {
         'PASS: v0.1.0-beta staged update preserved config, routes, registration marker and logs byte for byte'
     }
 
-    if($TelegramReleaseZip) {
+    foreach($previousPayload in @($TelegramReleaseZip,$PriorSetup) | Where-Object { $_ }) {
+        $v4=Join-Path $testRoot ('previous-'+[guid]::NewGuid().ToString('N'))
+        if ($previousPayload -eq $PriorSetup) {
+            if ((Get-FileHash -LiteralPath $PriorSetup).Hash -ne 'B2B2883174960AB57FDCB57E604767F38A764BCB9AD4B0665204F7AF397D901A') { throw 'Previous setup checksum mismatch.' }
+            [void][IO.Directory]::CreateDirectory($v4)
+            $oldExe=$PriorSetup
+        } else {
         if ((Get-FileHash -LiteralPath $TelegramReleaseZip).Hash -ne '52AB623B8D7E3050F92D95D4BE5DEA61F27A274BF7D5607BB1535C63140D8AB7') {
             throw 'Telegram release archive checksum mismatch.'
         }
-        $v4=Join-Path $testRoot 'v4-source'
         [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $TelegramReleaseZip).Path,$v4)
         $oldExe=Join-Path $v4 'LVA-Personal-Proxy-Portable-x64.exe'
+        }
         $oldPayload=Join-Path $v4 'payload'
         $oldAssembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($oldExe))
         $oldStream=$oldAssembly.GetManifestResourceStream('Payload')
         $oldArchive=[IO.Compression.ZipArchive]::new($oldStream)
         try { [IO.Compression.ZipFileExtensions]::ExtractToDirectory($oldArchive,$oldPayload) }
         finally { $oldArchive.Dispose(); $oldStream.Dispose() }
-        $env:LOCALAPPDATA=Join-Path $testRoot 'v4-user'
+        $env:LOCALAPPDATA=Join-Path $v4 'v4-user'
         $env:LVA_PORTABLE_HOME=Join-Path $env:LOCALAPPDATA 'LVA-Personal-Proxy'
         $installed=$env:LVA_PORTABLE_HOME
         & (Join-Path $oldPayload 'INSTALL.ps1') @connection -Profiles 'youtube,telegram' -StageOnly
@@ -164,7 +171,7 @@ try {
         }
         if ((Get-FileHash -LiteralPath (Join-Path $installed 'scripts/SingBox.ps1')).Hash -ne
             (Get-FileHash -LiteralPath (Join-Path $payload 'scripts/SingBox.ps1')).Hash) { throw 'Updated transport controller not installed.' }
-        'PASS: packaged update from published v0.4.0-beta retained device key, config, profile flags, marker, log and proxy recovery bytes'
+        "PASS: packaged update from $([IO.Path]::GetFileName($previousPayload)) retained device key, config, profile flags, marker, log and proxy recovery bytes"
     }
 } finally {
     foreach($name in $prior.Keys){[Environment]::SetEnvironmentVariable($name,$prior[$name],'Process')}

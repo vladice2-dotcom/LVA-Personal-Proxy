@@ -18,7 +18,7 @@ from codex_pac_feature import config_path, current_setting
 
 
 KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "WS_PROXY", "WSS_PROXY", "NO_PROXY")
-PROXY_PORTS = {3067, 18881, 18791, 29881}
+PROXY_PORTS = {3067, 18881, 18791, 28881, 29881}
 
 
 def is_loopback(host):

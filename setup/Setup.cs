@@ -135,7 +135,9 @@ internal sealed class Setup : Form
             open.Click += delegate {
                 try
                 {
-                    StartShell(Path.Combine(runtimeDirectory, "scripts", "Personal-Proxy.ps1"), "-STA", "");
+                    var host = Path.Combine(runtimeDirectory, "scripts", "LVA-Tray.exe");
+                    if (File.Exists(host)) Process.Start(new ProcessStartInfo(host) { UseShellExecute = false, CreateNoWindow = true });
+                    else StartShell(Path.Combine(runtimeDirectory, "scripts", "Personal-Proxy.ps1"), "-STA", "");
                     Close();
                 }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, Text); }

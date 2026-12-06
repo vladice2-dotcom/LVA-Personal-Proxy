@@ -61,16 +61,17 @@ function Update-Indicator {
         $script:failures = 0
         $script:healthTime = [datetime]::MinValue
         Set-Indicator 'Выключен'
+        $settings = Get-ItemProperty $script:ppInternet
+        if ($settings.ProxyEnable -or $settings.AutoConfigURL) {
+            $label = if ($settings.ProxyEnable -and $settings.ProxyServer -match '(?:^|[=;])(?:http://)?127\.0\.0\.1:3067(?:;|$)') { 'Karing (3067)' } else { 'другой прокси' }
+            $statusItem.Text = "Маршрутом Windows управляет $label"
+            $icon.Text = "Personal Proxy — $label"
+        }
         if ($script:health -and $script:health.HasExited) { $script:health.Dispose(); $script:health = $null }
         return
     }
     $listener = Update-SingBox
     $pacAddress = (Get-ItemProperty $script:ppInternet).AutoConfigURL
-    if ($pacAddress.StartsWith($script:ppPacBase) -and
-        -not ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 29885)) {
-        Set-Indicator 'Восстанавливается'
-        Start-RoutePac
-    }
     if ($listener -notlike 'Listening*') {
         $script:failures++
         if ($script:failures -ge 3) { Set-Indicator 'Ошибка соединения' } else { Set-Indicator 'Восстанавливается' }
@@ -93,6 +94,8 @@ function Update-Indicator {
     $delay = if ($script:healthState -eq 'Работает') { 20 } else { 4 }
     if (-not $script:health -and ([datetime]::UtcNow - $script:healthTime).TotalSeconds -ge $delay) {
         if ($script:healthState -eq 'Выключен') { Set-Indicator 'Восстанавливается' }
+        Start-RoutePac
+        Invoke-PersonalProxyUtility 'windows_proxy_settings.py' @('verify-routes',$pacAddress,$script:ppRoutes) | Out-Null
         Start-HealthCheck
     }
 }
@@ -142,12 +145,17 @@ function Format-ProxyVariables($Variables) {
 }
 
 function Close-PersonalProxyTray {
-    if ((Get-PersonalProxyEnabled) -or (Test-Path -LiteralPath $script:ppSwitch)) {
+    $settings = Get-ItemProperty $script:ppInternet
+    $external = $settings.ProxyEnable -or ($settings.AutoConfigURL -and -not (Get-PersonalProxyEnabled))
+    if ($external -and (Test-Path -LiteralPath $script:ppSwitch)) {
+        if (-not (Confirm-ProxyAction 'Закрыть трей и сохранить текущий прокси Windows? Копия для восстановления останется на диске.')) { return }
+    } elseif ((Get-PersonalProxyEnabled) -or (Test-Path -LiteralPath $script:ppSwitch)) {
         if (-not (Confirm-ProxyAction 'Восстановить прежние параметры прокси Windows и закрыть Personal Proxy? Если ранее вы освободили системный прокси Karing, включите его в Karing вручную. Для Telegram Desktop проверьте тип подключения в самом Telegram.')) { return }
         & (Join-Path $PSScriptRoot 'Switch-PersonalProxy.ps1') -Action Restore
         if (Get-PersonalProxyEnabled) { throw 'Параметры прокси Windows не восстановлены.' }
     }
     if ($script:lvaPortable -and $script:singOwner -and -not $script:singOwner.HasExited) { $script:singOwner.Kill() }
+    Set-SingEvent 'tray-exit-menu'
     [Windows.Forms.Application]::ExitThread()
 }
 
@@ -191,7 +199,7 @@ $disable.Add_Click({ Invoke-ProxyMenu {
     }
 }})
 $statusItem = $menu.Items.Add('Состояние подключения')
-$statusItem.Add_Click({ Show-ProxyMessage ("Статус: $script:healthState" + [Environment]::NewLine + 'Проверка HTTPS через 127.0.0.1:29881') })
+$statusItem.Add_Click({ Show-ProxyMessage ($statusItem.Text + [Environment]::NewLine + "Маршрутизация LVA выбрана: $(Test-Path -LiteralPath $script:ppSwitch)") })
 $menu.Items.Add('-') | Out-Null
 $routeItems = [ordered]@{}
 $labels = [ordered]@{ openai='Маршрут ChatGPT и Codex'; youtube='Маршрут YouTube'; antigravity='Маршрут Antigravity'; claude='Claude и Claude Code'; telegram='Telegram' }
@@ -374,6 +382,8 @@ try {
     try { $created = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $created = $true }
     if (-not $created) { return }
     $icon.Visible = $true
+    $ports = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port
+    Set-SingEvent "tray-visible pid=$PID proxy-listener=$($ports -contains 29881) pac-listener=$($ports -contains 29885) requested=$(Test-Path -LiteralPath $script:ppSwitch)"
     $timer.Start()
     [Windows.Forms.Application]::Run()
 } finally {

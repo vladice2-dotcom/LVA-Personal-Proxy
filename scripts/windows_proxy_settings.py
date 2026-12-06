@@ -10,6 +10,7 @@ import re
 import winreg
 
 from pac_server import verify_windows
+from pac_routes import load
 
 
 ROOT = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
@@ -83,17 +84,24 @@ def restore(settings):
         raise RuntimeError("Proxy snapshot did not read back after restore")
 
 
-def activate(url=PAC_URL):
+def check_routes(url, routes):
+    if not re.fullmatch(r"http://127\.0\.0\.1:29885/personal-proxy\.pac(?:\?v=[0-9a-f]{32})?", url):
+        raise RuntimeError("Unexpected PAC URL")
+    profiles = load(routes)
+    hosts = {"openai": "chatgpt.com", "youtube": "www.youtube.com", "claude": "claude.ai",
+             "antigravity": "antigravity.google", "telegram": "web.telegram.org"}
+    targets = ["https://" + host + "/" for host in hosts.values()] + ["https://example.com/"]
+    expected = ["127.0.0.1:29881" if profiles[name] else "DIRECT" for name in hosts] + ["DIRECT"]
+    error, selected = verify_windows(url, targets)
+    if error or selected != expected:
+        raise RuntimeError(f"Local PAC selection differs from the selected profiles (WinHTTP {error})")
+
+
+def activate(url=PAC_URL, routes=None):
     flags = 1
     if url:
-        if not re.fullmatch(r"http://127\.0\.0\.1:29885/personal-proxy\.pac(?:\?v=[0-9a-f]{32})?", url):
-            raise RuntimeError("Unexpected PAC URL")
         flags |= 4
-        targets = ("https://chatgpt.com/", "https://www.youtube.com/", "https://claude.ai/", "https://example.com/")
-        error, selected = verify_windows(url, targets)
-        allowed = {"DIRECT", "127.0.0.1:29881"}
-        if error or len(selected) != len(targets) or selected[-1] != "DIRECT" or set(selected) - allowed:
-            raise RuntimeError(f"Local PAC preflight failed (WinHTTP {error})")
+        check_routes(url, routes)
     options = (Option * 2)(Option(1, OptionValue(number=flags)), Option(4, OptionValue(text=url)))
     entries = OptionList(ctypes.sizeof(OptionList), None, len(options), 0, options)
     set_option(None, 75, ctypes.byref(entries), ctypes.sizeof(entries))
@@ -106,8 +114,9 @@ def activate(url=PAC_URL):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("save", "check", "activate", "direct", "restore"))
+    parser.add_argument("action", choices=("save", "check", "activate", "direct", "restore", "verify-routes"))
     parser.add_argument("value", nargs="?")
+    parser.add_argument("routes", nargs="?", type=Path)
     args = parser.parse_args()
     if args.action == "save":
         with Path(args.value).open("x", encoding="utf-8") as file:
@@ -118,8 +127,10 @@ def main():
         restore(json.loads(Path(args.value).read_text(encoding="utf-8")))
     elif args.action == "direct":
         activate("")
+    elif args.action == "verify-routes":
+        check_routes(args.value, args.routes)
     else:
-        activate(args.value or PAC_URL)
+        activate(args.value or PAC_URL, args.routes)
 
 
 if __name__ == "__main__":

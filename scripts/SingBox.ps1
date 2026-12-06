@@ -7,6 +7,15 @@ $script:singConfig = Join-Path $script:singDirectory 'config.json'
 $script:singMarker = Join-Path $script:singDirectory 'install.json'
 $script:singOwner = $null
 $script:singLastEvent = $null
+$script:trayHost = Join-Path $script:lvaHome 'scripts/LVA-Tray.exe'
+
+function Test-TrayTaskAction($Task) {
+    if (@($Task.Actions).Count -ne 1) { return $false }
+    $action = $Task.Actions[0]
+    if ($action.Execute -eq $script:trayHost -and -not $action.Arguments) { return $true }
+    $legacy = '-NoProfile -STA -WindowStyle Hidden -File "{0}" -Action Tray' -f (Join-Path $script:lvaHome 'scripts/Personal-Proxy.ps1')
+    $action.Execute -eq $script:lvaShell -and $action.Arguments -eq $legacy
+}
 
 function Set-SingEvent([string]$Event) {
     if ($script:singLastEvent -eq $Event) { return }
@@ -18,6 +27,15 @@ function Set-SingEvent([string]$Event) {
 function Test-SingBoxCommand($Process,[string]$Exe,[string]$Config) {
     $expected = '"{0}" run -c "{1}"' -f $Exe,$Config
     $Process.ExecutablePath -eq $Exe -and ([string]$Process.CommandLine).TrimEnd([char[]]@(32,9)) -ceq $expected
+}
+
+function Get-SingBoxHash([string]$Path) {
+    $stream=[IO.File]::OpenRead($Path)
+    try {
+        $algorithm=[Security.Cryptography.SHA256]::Create()
+        try { [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','') }
+        finally { $algorithm.Dispose() }
+    } finally { $stream.Dispose() }
 }
 
 function Update-SingBox {
@@ -38,8 +56,8 @@ function Update-SingBox {
             if (-not (Test-SingBoxCommand $process $pair.exe $pair.config)) { continue }
             $started = $owner.StartTime.ToUniversalTime()
             if ($pair.processId -and ($pair.processId -ne $processId -or $pair.startTicks -ne [string]$started.Ticks)) { continue }
-            if ((Get-FileHash -LiteralPath $pair.exe).Hash -ne $state.sha256 -or
-                (Get-FileHash -LiteralPath $pair.config).Hash -ne $state.configSha256 -or
+            if ((Get-SingBoxHash $pair.exe) -ne $state.sha256 -or
+                (Get-SingBoxHash $pair.config) -ne $state.configSha256 -or
                 (Get-Item -LiteralPath $pair.config).LastWriteTimeUtc -gt $started) { continue }
             if ($script:singOwner) { $script:singOwner.Dispose() }
             $script:singOwner = $owner
@@ -57,16 +75,12 @@ function Update-SingBox {
         $script:singOwner = $null
     }
     $state = Get-Content -LiteralPath $script:singMarker -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ((Get-FileHash -LiteralPath $script:singExe).Hash -ne $state.sha256 -or
-        (Get-FileHash -LiteralPath $script:singConfig).Hash -ne $state.configSha256) {
+    if ((Get-SingBoxHash $script:singExe) -ne $state.sha256 -or
+        (Get-SingBoxHash $script:singConfig) -ne $state.configSha256) {
         throw 'Managed sing-box file integrity check failed.'
     }
-    $start = @{
-        FilePath=$script:singExe; ArgumentList=('run -c "' + $script:singConfig + '"')
-        WindowStyle='Hidden'; PassThru=$true
-        RedirectStandardError=(Join-Path $script:singDirectory 'sing-box.log')
-    }
-    $script:singOwner = Start-Process @start
+    [void][Reflection.Assembly]::LoadFrom((Join-Path $PSScriptRoot 'LVA-Tray.exe'))
+    $script:singOwner = [LvaTransport]::Start($script:singExe,$script:singConfig)
     Set-SingEvent "child-started pid=$($script:singOwner.Id)"
     'Starting'
 }
@@ -98,12 +112,13 @@ function Test-SingBoxConnection {
 function Register-SingBoxTray([string]$TrayScript) {
     if ($script:lvaPortable) { throw 'Autostart is unavailable in portable mode.' }
     if (-not (Test-Path -LiteralPath $script:singMarker -PathType Leaf)) { throw 'Install sing-box first.' }
-    $shell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $arguments = '-NoProfile -STA -WindowStyle Hidden -File "{0}" -Action Tray' -f $TrayScript
     $existing = Get-ScheduledTask -TaskName $script:singTask -TaskPath '\' -ErrorAction SilentlyContinue
+    $action = New-ScheduledTaskAction -Execute $script:trayHost
     if ($existing) {
-        if (@($existing.Actions).Count -ne 1 -or $existing.Actions.Execute -ne $shell -or
-            $existing.Actions.Arguments -ne $arguments) { throw 'The existing tray task has a different action.' }
+        if (-not (Test-TrayTaskAction $existing)) { throw 'The existing tray task has a different action.' }
+        if ($existing.Actions.Execute -ne $script:trayHost) {
+            Set-ScheduledTask -TaskName $script:singTask -TaskPath '\' -Action $action | Out-Null
+        }
         if ($existing.State -eq 'Disabled') { Enable-ScheduledTask -InputObject $existing | Out-Null }
     } else {
         $account = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -114,7 +129,7 @@ function Register-SingBoxTray([string]$TrayScript) {
         }
         $definition = @{
             TaskName=$script:singTask; TaskPath='\'
-            Action=(New-ScheduledTaskAction -Execute $shell -Argument $arguments)
+            Action=$action
             Trigger=(New-ScheduledTaskTrigger -AtLogOn -User $account.Name)
             Principal=(New-ScheduledTaskPrincipal -UserId $account.User.Value -LogonType Interactive -RunLevel Limited)
             Settings=(New-ScheduledTaskSettingsSet @settings)

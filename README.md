@@ -20,3 +20,7 @@ The setup is unsigned. To run the portable edition, extract the ZIP and open **L
 ## Install with Codex
 
 > Install LVA Personal Proxy from https://github.com/vladice2-dotcom/LVA-Personal-Proxy. Read AGENTS.md first. Verify the release and the local prerequisites, then open the setup. Let me enter connection details locally and compare the host fingerprint. Preserve the active proxy and current sessions. Report the tests you actually perform.
+
+## Sign-in and recovery in v0.4.2-beta
+
+The Start menu and logon task use the windowless LVA-Tray.exe host. It records startup in tray-startup.log and retries the tray up to three times, five seconds apart, after an abnormal exit. A normal exit ends supervision. The tray displays an external Windows proxy and leaves switching to the user. An eligible customized user task requires confirmation before migration and is backed up along with its shortcut. Interactive Windows 11 reboot acceptance remains pending.

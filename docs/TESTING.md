@@ -19,3 +19,7 @@ The packaged setup regression invokes the wizard's actual Windows PowerShell lau
 The Codex regression checks exact matching of old local proxy values, redaction, TOML edits, rollback and conflicts using temporary files and a simulated registry. The tray regression uses a real loopback sing-box listener and two independent controllers. It keeps a SOCKS session open while ownership is rechecked and rejects an unrelated listener. The exit confirmation test simulates the Windows proxy restore.
 
 The v0.4.1-beta checks still pending include interactive clean Windows 11 installation, actual logon and tray recovery, live update, manual Karing handoff, real Windows proxy rollback, streamed replies and Telegram and YouTube app acceptance. SSH integration runs on an isolated CI server.
+
+## v0.4.2-beta
+
+The packaged host test checks the absence of a console in its PowerShell child, module discovery with a broken parent module path, restart after 0xC000013A and termination after a successful exit. The optional DesktopEntries run exercises a temporary Windows shortcut and an interactive scheduled task. These use a fixture child. The separate sing-box test covers listener adoption and a live SOCKS connection. Windows 11 reboot, driver-level console events, real account sessions, the exact customized home task, and a live rollback still require an owner's device.
